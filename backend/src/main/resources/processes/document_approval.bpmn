@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:camunda="http://camunda.org/schema/1.0/bpmn"
+                  targetNamespace="http://bpmn.io/schema/bpmn">
+
+  <bpmn:process id="document_approval" name="Approbation de document" isExecutable="true" camunda:versionTag="1.0">
+
+    <!-- Start Event -->
+    <bpmn:startEvent id="StartEvent" name="Démarrage">
+      <bpmn:outgoing>Flow_Start</bpmn:outgoing>
+    </bpmn:startEvent>
+
+    <!-- Étape 1: Enregistrement (Secrétaire) -->
+    <bpmn:userTask id="Task_Enregistrement" name="Enregistrement du document" camunda:assignee="${secretaire}">
+      <bpmn:incoming>Flow_Start</bpmn:incoming>
+      <bpmn:outgoing>Flow_Enregistrement</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 2: Rédaction (Secrétaire) -->
+    <bpmn:userTask id="Task_Redaction" name="Rédaction du document" camunda:assignee="${secretaire}">
+      <bpmn:incoming>Flow_Enregistrement</bpmn:incoming>
+      <bpmn:outgoing>Flow_Redaction</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 3: Vérification (Chef de bureau) -->
+    <bpmn:userTask id="Task_Verification" name="Vérification par le chef de bureau" camunda:assignee="${chefBureau}">
+      <bpmn:incoming>Flow_Redaction</bpmn:incoming>
+      <bpmn:outgoing>Flow_Verification</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 4: Approbation (Chef de service) -->
+    <bpmn:userTask id="Task_Approbation" name="Approbation par le chef de service" camunda:assignee="${chefService}">
+      <bpmn:incoming>Flow_Verification</bpmn:incoming>
+      <bpmn:outgoing>Flow_Approbation</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 5: Avis (Directeur) -->
+    <bpmn:userTask id="Task_Avis" name="Avis du directeur" camunda:assignee="${directeur}">
+      <bpmn:incoming>Flow_Approbation</bpmn:incoming>
+      <bpmn:outgoing>Flow_Avis</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 6: Validation (DG) -->
+    <bpmn:userTask id="Task_Validation" name="Validation finale par le DG" camunda:assignee="${dg}">
+      <bpmn:incoming>Flow_Avis</bpmn:incoming>
+      <bpmn:outgoing>Flow_Validation_Expedition</bpmn:outgoing>
+      <bpmn:outgoing>Flow_Validation_Archivage</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 7a: Expédition -->
+    <bpmn:userTask id="Task_Expedition" name="Expédition du document" camunda:assignee="${secretariat}">
+      <bpmn:incoming>Flow_Validation_Expedition</bpmn:incoming>
+      <bpmn:outgoing>Flow_Expedition</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- Étape 7b: Archivage -->
+    <bpmn:userTask id="Task_Archivage" name="Archivage du document" camunda:assignee="${archiviste}">
+      <bpmn:incoming>Flow_Validation_Archivage</bpmn:incoming>
+      <bpmn:outgoing>Flow_Archivage</bpmn:outgoing>
+    </bpmn:userTask>
+
+    <!-- End Events -->
+    <bpmn:endEvent id="EndEvent_Expedition" name="Document expédié">
+      <bpmn:incoming>Flow_Expedition</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <bpmn:endEvent id="EndEvent_Archive" name="Document archivé">
+      <bpmn:incoming>Flow_Archivage</bpmn:incoming>
+    </bpmn:endEvent>
+
+    <!-- Connections -->
+    <bpmn:sequenceFlow id="Flow_Start" sourceRef="StartEvent" targetRef="Task_Enregistrement"/>
+    <bpmn:sequenceFlow id="Flow_Enregistrement" sourceRef="Task_Enregistrement" targetRef="Task_Redaction"/>
+    <bpmn:sequenceFlow id="Flow_Redaction" sourceRef="Task_Redaction" targetRef="Task_Verification"/>
+    <bpmn:sequenceFlow id="Flow_Verification" sourceRef="Task_Verification" targetRef="Task_Approbation"/>
+    <bpmn:sequenceFlow id="Flow_Approbation" sourceRef="Task_Approbation" targetRef="Task_Avis"/>
+    <bpmn:sequenceFlow id="Flow_Avis" sourceRef="Task_Avis" targetRef="Task_Validation"/>
+    <bpmn:sequenceFlow id="Flow_Validation_Expedition" sourceRef="Task_Validation" targetRef="Task_Expedition"/>
+    <bpmn:sequenceFlow id="Flow_Validation_Archivage" sourceRef="Task_Validation" targetRef="Task_Archivage"/>
+    <bpmn:sequenceFlow id="Flow_Expedition" sourceRef="Task_Expedition" targetRef="EndEvent_Expedition"/>
+    <bpmn:sequenceFlow id="Flow_Archivage" sourceRef="Task_Archivage" targetRef="EndEvent_Archive"/>
+
+  </bpmn:process>
+</bpmn:definitions>

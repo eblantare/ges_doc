@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd">
+    
+    <changeSet id="2" author="admin">
+        <insert tableName="roles">
+            <column name="name" value="ROLE_SECRETAIRE"/>
+            <column name="description" value="Peut créer et éditer les documents"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="name" value="ROLE_SUPERIEUR"/>
+            <column name="description" value="Peut approuver les documents"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="name" value="ROLE_DIRECTEUR"/>
+            <column name="description" value="Peut valider les documents"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="name" value="ROLE_ARCHIVISTE"/>
+            <column name="description" value="Peut archiver les documents"/>
+        </insert>
+        <insert tableName="roles">
+            <column name="name" value="ROLE_ADMIN"/>
+            <column name="description" value="Administration complète"/>
+        </insert>
+    </changeSet>
+    
+</databaseChangeLog>

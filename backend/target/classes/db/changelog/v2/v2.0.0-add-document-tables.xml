@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd">
+    
+    <changeSet id="5" author="admin">
+        <comment>Tables de gestion documentaire</comment>
+        
+        <createTable tableName="documents">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="reference" type="VARCHAR(50)">
+                <constraints unique="true" nullable="false"/>
+            </column>
+            <column name="titre" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="contenu" type="TEXT"/>
+            <column name="etat" type="VARCHAR(50)"/>
+            <column name="chemin_fichier_original" type="VARCHAR(500)"/>
+            <column name="chemin_pdf" type="VARCHAR(500)"/>
+            <column name="chemin_scan" type="VARCHAR(500)"/>
+            <column name="type_fichier" type="VARCHAR(100)"/>
+            <column name="taille_fichier" type="BIGINT"/>
+            <column name="version" type="VARCHAR(20)"/>
+            <column name="mot_cle" type="VARCHAR(255)"/>
+            <column name="categorie" type="VARCHAR(100)"/>
+            <column name="signature_electronique" type="TEXT"/>
+            <column name="cachet_appose" type="VARCHAR(255)"/>
+            <column name="date_signature" type="TIMESTAMP"/>
+            <column name="createur_id" type="BIGINT"/>
+            <column name="date_creation" type="TIMESTAMP"/>
+            <column name="approbateur_n1_id" type="BIGINT"/>
+            <column name="date_approbation_n1" type="TIMESTAMP"/>
+            <column name="commentaire_n1" type="TEXT"/>
+            <column name="approbateur_n2_id" type="BIGINT"/>
+            <column name="date_approbation_n2" type="TIMESTAMP"/>
+            <column name="commentaire_n2" type="TEXT"/>
+            <column name="validateur_id" type="BIGINT"/>
+            <column name="date_validation" type="TIMESTAMP"/>
+            <column name="archiveur_id" type="BIGINT"/>
+            <column name="date_archivage" type="TIMESTAMP"/>
+            <column name="created_at" type="TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP"/>
+        </createTable>
+        
+        <addForeignKeyConstraint 
+            constraintName="fk_document_createur"
+            baseTableName="documents"
+            baseColumnNames="createur_id"
+            referencedTableName="users"
+            referencedColumnNames="id"/>
+            
+        <createTable tableName="documents_historique">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="document_id" type="BIGINT"/>
+            <column name="action" type="VARCHAR(50)"/>
+            <column name="utilisateur_id" type="BIGINT"/>
+            <column name="commentaire" type="TEXT"/>
+            <column name="date_action" type="TIMESTAMP"/>
+            <column name="ancien_etat" type="VARCHAR(50)"/>
+            <column name="nouvel_etat" type="VARCHAR(50)"/>
+        </createTable>
+        
+        <createTable tableName="audit_logs">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="utilisateur_id" type="BIGINT"/>
+            <column name="action" type="VARCHAR(100)"/>
+            <column name="document_id" type="BIGINT"/>
+            <column name="details" type="TEXT"/>
+            <column name="ip_address" type="VARCHAR(50)"/>
+            <column name="date_action" type="TIMESTAMP"/>
+        </createTable>
+        
+        <createIndex tableName="documents" indexName="idx_document_reference">
+            <column name="reference"/>
+        </createIndex>
+        <createIndex tableName="documents" indexName="idx_document_etat">
+            <column name="etat"/>
+        </createIndex>
+    </changeSet>
+    
+</databaseChangeLog>

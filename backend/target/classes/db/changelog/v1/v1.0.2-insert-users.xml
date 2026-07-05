@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.5.xsd">
+    
+    <changeSet id="3" author="admin">
+        <!-- Mot de passe: "password123" encodé en BCrypt -->
+        <insert tableName="users">
+            <column name="username" value="secretaire1"/>
+            <column name="password" value="$2a$10$N.Zq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.Vq"/>
+            <column name="nom" value="Martin"/>
+            <column name="prenom" value="Julie"/>
+            <column name="email" value="julie@company.com"/>
+            <column name="hierarchie_niveau" value="1"/>
+            <column name="actif" value="true"/>
+        </insert>
+        
+        <insert tableName="users">
+            <column name="username" value="chef_service"/>
+            <column name="password" value="$2a$10$N.Zq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.Vq"/>
+            <column name="nom" value="Bernard"/>
+            <column name="prenom" value="Jean"/>
+            <column name="email" value="jean@company.com"/>
+            <column name="hierarchie_niveau" value="2"/>
+            <column name="actif" value="true"/>
+        </insert>
+        
+        <insert tableName="users">
+            <column name="username" value="directeur"/>
+            <column name="password" value="$2a$10$N.Zq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.Vq"/>
+            <column name="nom" value="Petit"/>
+            <column name="prenom" value="Claire"/>
+            <column name="email" value="claire@company.com"/>
+            <column name="hierarchie_niveau" value="3"/>
+            <column name="actif" value="true"/>
+        </insert>
+        
+        <insert tableName="users">
+            <column name="username" value="archiviste"/>
+            <column name="password" value="$2a$10$N.Zq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.VqXZq9eXcZQ.Vq"/>
+            <column name="nom" value="Dubois"/>
+            <column name="prenom" value="Marc"/>
+            <column name="email" value="marc@company.com"/>
+            <column name="hierarchie_niveau" value="4"/>
+            <column name="actif" value="true"/>
+        </insert>
+        
+        <!-- Attribution des rôles -->
+        <insert tableName="user_roles">
+            <column name="user_id" value="1"/>
+            <column name="role_id" value="1"/>
+        </insert>
+        <insert tableName="user_roles">
+            <column name="user_id" value="2"/>
+            <column name="role_id" value="2"/>
+        </insert>
+        <insert tableName="user_roles">
+            <column name="user_id" value="3"/>
+            <column name="role_id" value="3"/>
+        </insert>
+        <insert tableName="user_roles">
+            <column name="user_id" value="4"/>
+            <column name="role_id" value="4"/>
+        </insert>
+    </changeSet>
+    
+</databaseChangeLog>

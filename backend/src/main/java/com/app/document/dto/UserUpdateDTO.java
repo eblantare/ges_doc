@@ -1,0 +1,25 @@
+package com.app.document.dto;
+
+import lombok.Data;
+import jakarta.validation.constraints.*;
+import java.util.Set;
+
+@Data
+public class UserUpdateDTO {
+    private String password;
+
+    @NotBlank(message = "Le nom est obligatoire")
+    private String nom;
+
+    @NotBlank(message = "Le prénom est obligatoire")
+    private String prenom;
+
+    @NotBlank(message = "L'email est obligatoire")
+    @Email(message = "L'email doit être valide")
+    private String email;
+
+    private Integer niveauHierarchique = 0;
+    private Long superieurId;
+    private Set<String> roles;
+    private boolean actif = true;  // ✅ boolean avec valeur par défaut
+}
