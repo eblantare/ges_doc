@@ -1,0 +1,117 @@
+// backend/src/main/java/com/app/document/service/MenuService.java
+
+package com.app.document.service;
+
+import com.app.document.model.Menu;
+import com.app.document.model.User;
+import com.app.document.model.UserMenu;
+import com.app.document.repository.MenuRepository;
+import com.app.document.repository.UserMenuRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class MenuService {
+    private final MenuRepository menuRepository;
+    private final UserMenuRepository userMenuRepository;
+
+    public List<Menu> getAllMenus() {
+        return menuRepository.findByParentIsNullOrderByDisplayOrderAsc();
+    }
+
+    public List<Menu> getMenusByUserId(Long userId) {
+        List<String> menuIds = userMenuRepository.findMenuIdsByUserId(userId);
+        List<Menu> allMenus = menuRepository.findAll();
+        return allMenus.stream()
+                .filter(menu -> menuIds.contains(menu.getMenuId()))
+                .collect(Collectors.toList());
+    }
+
+    public List<String> getUserMenuIds(Long userId) {
+        return userMenuRepository.findMenuIdsByUserId(userId);
+    }
+
+    @Transactional
+    public void assignMenusToUser(Long userId, List<String> menuIds) {
+        // Supprimer les anciennes associations
+        userMenuRepository.deleteByUserId(userId);
+
+        if (menuIds == null || menuIds.isEmpty()) {
+            return;
+        }
+
+        // Récupérer l'utilisateur
+        User user = new User();
+        user.setId(userId);
+
+        // Créer les nouvelles associations
+        List<UserMenu> userMenus = new ArrayList<>();
+        for (String menuId : menuIds) {
+            Menu menu = menuRepository.findByMenuId(menuId)
+                    .orElse(null);
+            if (menu != null) {
+                UserMenu userMenu = new UserMenu();
+                userMenu.setUser(user);
+                userMenu.setMenu(menu);
+                userMenus.add(userMenu);
+            }
+        }
+
+        if (!userMenus.isEmpty()) {
+            userMenuRepository.saveAll(userMenus);
+        }
+
+        log.info("Menus assignés à l'utilisateur {}: {}", userId, menuIds);
+    }
+
+    public List<Map<String, Object>> getMenuTreeForUser(Long userId) {
+        List<String> userMenuIds = userMenuRepository.findMenuIdsByUserId(userId);
+        List<Menu> rootMenus = menuRepository.findByParentIsNullOrderByDisplayOrderAsc();
+
+        return buildMenuTree(rootMenus, userMenuIds);
+    }
+
+    private List<Map<String, Object>> buildMenuTree(List<Menu> menus, List<String> userMenuIds) {
+        List<Map<String, Object>> result = new ArrayList<>();
+
+        for (Menu menu : menus) {
+            // Vérifier si l'utilisateur a accès à ce menu
+            if (!userMenuIds.contains(menu.getMenuId())) {
+                continue;
+            }
+
+            // Vérifier la permission
+            if (menu.getPermission() != null && !menu.getPermission().isEmpty()) {
+                // La vérification de la permission se fait au niveau du contrôleur
+                // car on n'a pas le contexte utilisateur ici
+            }
+
+            Map<String, Object> menuMap = new HashMap<>();
+            menuMap.put("id", menu.getMenuId());
+            menuMap.put("label", menu.getLabel());
+            menuMap.put("icon", menu.getIcon());
+            menuMap.put("route", menu.getRoute());
+            menuMap.put("permission", menu.getPermission());
+
+            // Récupérer les enfants accessibles
+            List<Menu> children = menuRepository.findByParentId(menu.getId());
+            List<Map<String, Object>> childTree = buildMenuTree(children, userMenuIds);
+            if (!childTree.isEmpty()) {
+                menuMap.put("children", childTree);
+            }
+
+            result.add(menuMap);
+        }
+
+        return result;
+    }
+}

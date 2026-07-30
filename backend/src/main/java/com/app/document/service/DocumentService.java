@@ -74,26 +74,75 @@ public class DocumentService {
         return documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé"));
     }
-
     /**
-     * Mettre à jour un document (brouillon uniquement)
+     * Mettre à jour un document
      */
+    @Transactional
     public Document updateDocument(Long id, DocumentDTO documentDTO, String username) {
-        Document document = documentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé"));
+        User utilisateur = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé"));
 
-        if (document.getEtat() != DocumentEtat.BROUILLON) {
-            throw new BusinessException("Seuls les documents en brouillon peuvent être modifiés");
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé avec l'id: " + id));
+
+        System.out.println("========================================");
+        System.out.println("📤 updateDocument - ID: " + id);
+        System.out.println("📤 Statut reçu du frontend: '" + documentDTO.getEtat() + "'");
+        System.out.println("📤 Statut actuel du document: " + document.getEtat());
+        System.out.println("========================================");
+
+        // Mettre à jour les champs
+        if (documentDTO.getTitre() != null) {
+            document.setTitre(documentDTO.getTitre());
+        }
+        if (documentDTO.getDescription() != null) {
+            document.setDescription(documentDTO.getDescription());
+        }
+        if (documentDTO.getContenu() != null) {
+            document.setContenu(documentDTO.getContenu());
+        }
+        if (documentDTO.getCategorie() != null) {
+            document.setCategorie(documentDTO.getCategorie());
+        }
+        if (documentDTO.getMotCle() != null) {
+            document.setMotCle(documentDTO.getMotCle());
+        }
+        if (documentDTO.getReference() != null) {
+            document.setReference(documentDTO.getReference());
         }
 
-        document.setTitre(documentDTO.getTitre());
-        document.setDescription(documentDTO.getDescription());
-        document.setContenu(documentDTO.getContenu());
-        document.setCategorie(documentDTO.getCategorie());
-        document.setMotCle(documentDTO.getMotCle());
-        document.setUpdatedAt(LocalDateTime.now());
+        // 🔥 MISE À JOUR DU STATUT - CRITIQUE
+        if (documentDTO.getEtat() != null && !documentDTO.getEtat().isEmpty()) {
+            try {
+                String etatStr = documentDTO.getEtat().toUpperCase().trim();
+                System.out.println("📊 Conversion du statut: '" + documentDTO.getEtat() + "' -> '" + etatStr + "'");
 
-        return documentRepository.save(document);
+                // 🔥 Vérifier que le statut existe dans l'énumération
+                DocumentEtat etat = DocumentEtat.valueOf(etatStr);
+                document.setEtat(etat);
+                System.out.println("✅ Statut mis à jour : " + etat);
+            } catch (IllegalArgumentException e) {
+                System.err.println("⚠️ Statut invalide: " + documentDTO.getEtat() + " - Erreur: " + e.getMessage());
+                // Ne pas bloquer la mise à jour si le statut est invalide
+            }
+        } else {
+            System.out.println("⚠️ Aucun statut reçu dans la requête");
+        }
+
+        // Gestion du fichier
+        if (documentDTO.getFichier() != null && !documentDTO.getFichier().isEmpty()) {
+            String cheminFichier = fileStorageService.storeFile(documentDTO.getFichier());
+            document.setCheminFichierOriginal(cheminFichier);
+        }
+
+        document.setUpdatedAt(LocalDateTime.now());
+        document.setVersion(document.getVersion() + 1);
+
+        Document saved = documentRepository.save(document);
+        System.out.println("✅ Document mis à jour - NOUVEAU STATUT: " + saved.getEtat());
+        System.out.println("========================================");
+
+        return saved;
     }
 
     /**
@@ -412,17 +461,93 @@ public class DocumentService {
      */
     @Transactional(readOnly = true)
     public List<Document> rechercherDocuments(String titre, String categorie, String etat, String username) {
-        User utilisateur = userRepository.findByUsername(username)
-                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé"));
+        System.out.println("🔍 rechercherDocuments - username: " + username);
 
-        if (utilisateur.getRoles().stream().anyMatch(r -> r.getName().equals("ROLE_SECRETAIRE"))) {
+        // Si username est null → récupérer TOUS les documents
+        if (username == null) {
+            return getDocumentsWithoutUserFilter(titre, categorie, etat);
+        }
+
+        // Récupérer l'utilisateur
+        User utilisateur = userRepository.findByUsername(username)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé: " + username));
+
+        System.out.println("🔍 Utilisateur: " + username + ", Rôles: " + utilisateur.getRoles());
+
+        // 🔥 DÉTERMINER LE RÔLE DE L'UTILISATEUR
+        String roleName = utilisateur.getRoles().stream()
+                .map(r -> r.getName().toUpperCase())
+                .findFirst()
+                .orElse("");
+
+        System.out.println("🔍 Rôle principal: " + roleName);
+
+        // 👑 COORDONATEUR - Voit TOUS les documents
+        if (roleName.equals("ROLE_COORDINATEUR") ||
+                roleName.equals("COORDINATEUR") ||
+                roleName.equals("COORDONATEUR") ||
+                roleName.equals("COORDONNATEUR") ||
+                roleName.equals("COORD")) {
+            System.out.println("👑 Coordinateur - Récupération de TOUS les documents");
+            return getDocumentsWithoutUserFilter(titre, categorie, etat);
+        }
+
+        // 👨‍💼 DIRECTEUR - Voit TOUS les documents
+        if (roleName.equals("ROLE_DIRECTEUR") ||
+                roleName.equals("DIRECTEUR") ||
+                roleName.equals("DIR")) {
+            System.out.println("👨‍💼 Directeur - Récupération de TOUS les documents");
+            return getDocumentsWithoutUserFilter(titre, categorie, etat);
+        }
+
+        // 👨‍💼 CHEF_SERVICE - Voit TOUS les documents
+        if (roleName.equals("ROLE_CHEF_SERVICE") ||
+                roleName.equals("CHEF_SERVICE") ||
+                roleName.equals("CHEF")) {
+            System.out.println("👨‍💼 Chef de service - Récupération de TOUS les documents");
+            return getDocumentsWithoutUserFilter(titre, categorie, etat);
+        }
+
+        // 📋 SECRETAIRE - Voit ses propres documents
+        if (roleName.equals("ROLE_SECRETAIRE") ||
+                roleName.equals("SECRETAIRE") ||
+                roleName.equals("SECR") ||
+                roleName.equals("ROLE_SECRETARIAT") ||
+                roleName.equals("SECRETARIAT")) {
+            System.out.println("📋 Secrétaire - Récupération de ses documents");
+            return getDocumentsForUser(utilisateur, titre, categorie, etat);
+        }
+
+        // 🔄 AUTRE RÔLE - Comportement par défaut : voit ses propres documents
+        System.out.println("🔄 Autre rôle - Récupération de ses documents");
+        return getDocumentsForUser(utilisateur, titre, categorie, etat);
+    }
+
+    // Méthode utilitaire pour récupérer les documents sans filtre utilisateur
+    private List<Document> getDocumentsWithoutUserFilter(String titre, String categorie, String etat) {
+        if (titre != null && !titre.isEmpty()) {
+            return documentRepository.findByTitreContaining(titre);
+        }
+        if (categorie != null && !categorie.isEmpty()) {
+            return documentRepository.findByCategorie(categorie);
+        }
+        if (etat != null && !etat.isEmpty()) {
+            return documentRepository.findByEtat(DocumentEtat.valueOf(etat));
+        }
+        return documentRepository.findAll();
+    }
+
+    // Méthode utilitaire pour récupérer les documents d'un utilisateur
+    private List<Document> getDocumentsForUser(User utilisateur, String titre, String categorie, String etat) {
+        if (titre != null && !titre.isEmpty()) {
             return documentRepository.findByCreateurAndTitreContaining(utilisateur, titre);
         }
-
-        if (etat != null && !etat.isEmpty()) {
-            return documentRepository.findByApprobateurN1AndEtat(utilisateur, DocumentEtat.valueOf(etat));
+        if (categorie != null && !categorie.isEmpty()) {
+            return documentRepository.findByCreateurAndCategorie(utilisateur, categorie);
         }
-
+        if (etat != null && !etat.isEmpty()) {
+            return documentRepository.findByCreateurAndEtat(utilisateur, DocumentEtat.valueOf(etat));
+        }
         return documentRepository.findByCreateur(utilisateur);
     }
 

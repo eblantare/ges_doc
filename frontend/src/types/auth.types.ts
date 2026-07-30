@@ -5,6 +5,12 @@ export interface User {
   prenom: string;
   email: string;
   roles: string[];
+  telephone?: string;      // 🔥 AJOUTÉ
+  matricule?: string;       // 🔥 AJOUTÉ
+  fonction?: string;        // 🔥 AJOUTÉ
+  grade?: string;           // 🔥 AJOUTÉ
+  createdAt?: string;
+  updatedAt?: string;
   actif: boolean;
   token?: string;
   niveauHierarchique?: number;

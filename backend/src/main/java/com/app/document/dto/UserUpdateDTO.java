@@ -7,7 +7,7 @@ import java.util.Set;
 @Data
 public class UserUpdateDTO {
     private String password;
-
+    private String username;
     @NotBlank(message = "Le nom est obligatoire")
     private String nom;
 
@@ -17,7 +17,10 @@ public class UserUpdateDTO {
     @NotBlank(message = "L'email est obligatoire")
     @Email(message = "L'email doit être valide")
     private String email;
-
+    private String telephone;           // 🔥 AJOUTÉ
+    private String matricule;           // 🔥 AJOUTÉ
+    private String fonction;            // 🔥 AJOUTÉ
+    private String grade;               // 🔥 AJOUTÉ
     private Integer niveauHierarchique = 0;
     private Long superieurId;
     private Set<String> roles;

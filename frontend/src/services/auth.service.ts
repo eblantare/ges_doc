@@ -24,6 +24,7 @@ class AuthService {
     }
   }
 
+  // Dans auth.service.ts
   async login(credentials: LoginCredentials): Promise<LoginResponse> {
     console.log('AuthService - Tentative de connexion:', credentials.username);
 
@@ -33,12 +34,20 @@ class AuthService {
 
     console.log('AuthService - Réponse brute:', response.data);
 
+    // Vérifier la structure des rôles
+    console.log('AuthService - Rôles reçus:', response.data.roles);
+    console.log('AuthService - Type des rôles:', typeof response.data.roles);
+
     if (response.data && response.data.id) {
+      // S'assurer que les rôles sont toujours un tableau
       let rolesArray: string[] = [];
       if (response.data.roles && Array.isArray(response.data.roles)) {
         rolesArray = response.data.roles;
       } else if (response.data.role) {
         rolesArray = [response.data.role];
+      } else if (typeof response.data.roles === 'string') {
+        // Si roles est une string, la convertir en tableau
+        rolesArray = [response.data.roles];
       }
 
       const user: User = {
@@ -52,6 +61,7 @@ class AuthService {
       };
 
       console.log('AuthService - Utilisateur stocké avec rôles:', user);
+      console.log('AuthService - Rôles final:', rolesArray);
 
       localStorage.setItem('user', JSON.stringify(user));
       this.currentUser = user;

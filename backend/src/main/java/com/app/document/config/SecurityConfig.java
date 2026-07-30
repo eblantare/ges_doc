@@ -25,7 +25,7 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .authorizeRequests()
-                .antMatchers("/api/auth/**", "/camunda/**", "/swagger-ui/**", "/api-docs/**").permitAll()
+                .antMatchers("/api/auth/**", "/api/conges/**", "/camunda/**", "/swagger-ui/**", "/api-docs/**").permitAll()
                 .anyRequest().authenticated()
                 .and()
                 .httpBasic().disable()
@@ -37,11 +37,12 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(Arrays.asList("http://localhost:5173"));
-        // ✅ AJOUTER PATCH aux méthodes autorisées
+        // 🔥 CORRECTION : Utiliser allowedOriginPatterns au lieu de allowedOrigins
+        configuration.setAllowedOriginPatterns(Arrays.asList("http://localhost:5173", "http://localhost:3000"));
         configuration.setAllowedMethods(Arrays.asList("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        configuration.setAllowedHeaders(Arrays.asList("*"));
+        configuration.setAllowedHeaders(Arrays.asList("Authorization", "Content-Type", "X-Requested-With"));
         configuration.setAllowCredentials(true);
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

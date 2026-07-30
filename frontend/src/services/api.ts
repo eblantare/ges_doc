@@ -15,9 +15,10 @@ api.interceptors.request.use(
         if (token) {
             config.headers.Authorization = `Bearer ${token}`;
         }
-        // Pour FormData, NE PAS définir Content-Type (le navigateur le fait)
+        // 🔥 Pour FormData, NE PAS définir Content-Type (le navigateur le fait)
         if (config.data instanceof FormData) {
             delete config.headers['Content-Type'];
+            console.log('📤 Envoi FormData - Content-Type supprimé');
         }
         return config;
     },

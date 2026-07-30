@@ -46,13 +46,24 @@ public class DocumentController {
         return ResponseEntity.ok(ApiResponse.success(document, "Document récupéré avec succès"));
     }
 
-    @PutMapping("/{id}")
+    @PutMapping(value = "/{id}", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
     public ResponseEntity<ApiResponse<Document>> updateDocument(
             @PathVariable Long id,
             @Valid @ModelAttribute DocumentDTO documentDTO,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        System.out.println("========================================");
+        System.out.println("📤 UPDATE DOCUMENT - ID: " + id);
+        System.out.println("📤 Titre reçu: " + documentDTO.getTitre());
+        System.out.println("📤 STATUT REÇU: '" + documentDTO.getEtat() + "'");
+        System.out.println("📤 Catégorie: " + documentDTO.getCategorie());
+        System.out.println("========================================");
+
         Document document = documentService.updateDocument(id, documentDTO, userDetails.getUsername());
+
+        System.out.println("✅ Document mis à jour - STATUT FINAL: " + document.getEtat());
+        System.out.println("========================================");
+
         return ResponseEntity.ok(ApiResponse.success(document, "Document mis à jour avec succès"));
     }
 
@@ -252,29 +263,72 @@ public class DocumentController {
                 .body(new ByteArrayResource(exportData));
     }
 
-    // ==================== RECHERCHE ====================
-
     @GetMapping("/recherche")
     public ResponseEntity<ApiResponse<List<Document>>> rechercherDocuments(
             @RequestParam(required = false) String titre,
             @RequestParam(required = false) String categorie,
             @RequestParam(required = false) String etat,
+            @RequestParam(required = false, defaultValue = "false") Boolean all,
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, userDetails.getUsername());
+        System.out.println("🔍 DocumentController.rechercherDocuments - all: " + all);
+        System.out.println("🔍 DocumentController.rechercherDocuments - user: " + (userDetails != null ? userDetails.getUsername() : "null"));
+
+        String username = userDetails != null ? userDetails.getUsername() : null;
+
+        // Si le paramètre "all" est true, récupérer TOUS les documents
+        if (all != null && all) {
+            System.out.println("🔍 Récupération de TOUS les documents (paramètre all=true)");
+            List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, null);
+            System.out.println("🔍 Documents trouvés: " + (documents != null ? documents.size() : 0));
+            return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
+        }
+
+        // Vérifier si l'utilisateur est coordinateur
+        if (userDetails != null) {
+            boolean isCoordinateur = userDetails.getAuthorities().stream()
+                    .anyMatch(a -> {
+                        String role = a.getAuthority().toUpperCase();
+                        return role.equals("ROLE_COORDINATEUR") ||
+                                role.equals("COORDINATEUR") ||
+                                role.equals("COORDONATEUR") ||    // ⚠️ AJOUTÉ
+                                role.equals("COORDONNATEUR") ||   // ⚠️ AJOUTÉ
+                                role.equals("COORD");
+                    });
+
+            if (isCoordinateur) {
+                System.out.println("🔍 Coordinateur détecté - Récupération de TOUS les documents");
+                List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, null);
+                System.out.println("🔍 Documents trouvés: " + (documents != null ? documents.size() : 0));
+                return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
+            }
+        }
+
+        // Sinon, récupérer en fonction de l'utilisateur
+        List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, username);
+        System.out.println("🔍 Documents trouvés pour " + username + ": " + (documents != null ? documents.size() : 0));
+
         return ResponseEntity.ok(ApiResponse.success(documents, "Recherche effectuée avec succès"));
     }
+
 
     // ==================== TÉLÉCHARGEMENT ====================
 
     @GetMapping("/{id}/download")
-    public ResponseEntity<Resource> downloadDocument(@PathVariable Long id) {
+    public ResponseEntity<Resource> downloadDocument(
+            @PathVariable Long id,
+            @RequestParam(required = false) String filename,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
         Resource resource = fileStorageService.downloadDocument(id);
         String contentType = fileStorageService.getContentType(id);
 
+        // 🔥 Utiliser le nom original s'il est fourni
+        String nomFichier = filename != null ? filename : resource.getFilename();
+
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + resource.getFilename() + "\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + nomFichier + "\"")
                 .body(resource);
     }
 

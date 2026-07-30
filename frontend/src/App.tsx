@@ -1,4 +1,5 @@
 // frontend/src/App.tsx
+
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import authService from './services/auth.service';
@@ -17,6 +18,14 @@ import CouriersArrivesPage from './pages/CouriersArrivesPage';
 import CouriersDepartPage from './pages/CouriersDepartPage';
 import TdrPage from './pages/TdrPage';
 import AutresDocumentsPage from './pages/AutresDocumentsPage';
+import OrdresMissionPage from './pages/OrdresMissionPage';
+import LettresInvitationPage from './pages/LettresInvitationPage';
+import PermissionsPage from './pages/PermissionsPage';
+import CongesPage from './pages/CongesPage';
+import DemandePermissionPage from './pages/permissions/DemandePermissionPage';
+// 🔥 Importer les pages de congés
+import DemandeCongePage from '@pages/conges/DemandeCongePage';
+import DetailCongePage from '@pages/conges/DetailCongePage';
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
     const isAuth = authService.isAuthenticated();
@@ -63,15 +72,18 @@ function App() {
             />
 
             <Routes>
+                {/* Routes publiques */}
                 <Route path="/login" element={<LoginPage />} />
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
+                {/* Routes protégées */}
                 <Route path="/dashboard" element={
                     <PrivateRoute>
                         <DashboardPage />
                     </PrivateRoute>
                 } />
 
+                {/* Routes Admin */}
                 <Route path="/admin/users" element={
                     <PrivateRoute>
                         <AdminRoute>
@@ -108,13 +120,14 @@ function App() {
                     </PrivateRoute>
                 } />
 
+                {/* Routes Workflow */}
                 <Route path="/tasks" element={
                     <PrivateRoute>
                         <MyTasksPage />
                     </PrivateRoute>
                 } />
 
-                {/* ✅ Routes Documents */}
+                {/* Routes Documents */}
                 <Route path="/documents" element={
                     <PrivateRoute>
                         <DocumentsPage />
@@ -151,6 +164,7 @@ function App() {
                     </PrivateRoute>
                 } />
 
+                {/* Routes Archives */}
                 <Route path="/archives" element={
                     <PrivateRoute>
                         <ArchivesPage />
@@ -161,12 +175,63 @@ function App() {
                         <ArchivesPage />
                     </PrivateRoute>
                 } />
+
+                {/* Routes Autres documents */}
                 <Route path="/documents/autres" element={
                     <PrivateRoute>
                         <AutresDocumentsPage />
                     </PrivateRoute>
                 } />
+                <Route path="/documents/ordres-mission" element={
+                    <PrivateRoute>
+                        <OrdresMissionPage />
+                    </PrivateRoute>
+                } />
+                <Route path="/documents/lettres-invitation" element={
+                    <PrivateRoute>
+                        <LettresInvitationPage />
+                    </PrivateRoute>
+                } />
 
+                {/* Routes Permissions */}
+                <Route path="/documents/permissions" element={
+                    <PrivateRoute>
+                        <PermissionsPage />
+                    </PrivateRoute>
+                } />
+                <Route path="/documents/permissions/demande" element={
+                    <PrivateRoute>
+                        <DemandePermissionPage />
+                    </PrivateRoute>
+                } />
+                <Route path="/documents/permissions/:id" element={
+                    <PrivateRoute>
+                        <PermissionsPage />
+                    </PrivateRoute>
+                } />
+
+                {/* 🔥 Routes Congés */}
+                <Route path="/documents/conges" element={
+                    <PrivateRoute>
+                        <CongesPage />
+                    </PrivateRoute>
+                } />
+
+                {/* Route pour la création/modification d'une demande de congé */}
+                <Route path="/documents/conges/demande" element={
+                    <PrivateRoute>
+                        <DemandeCongePage />
+                    </PrivateRoute>
+                } />
+
+                {/* Route pour le détail d'une demande de congé */}
+                <Route path="/documents/conges/:id" element={
+                    <PrivateRoute>
+                        <DetailCongePage />
+                    </PrivateRoute>
+                } />
+
+                {/* Redirections */}
                 <Route path="/" element={<Navigate to="/dashboard" />} />
                 <Route path="*" element={<Navigate to="/dashboard" />} />
             </Routes>

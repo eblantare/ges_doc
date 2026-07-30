@@ -1,10 +1,10 @@
 // frontend/src/pages/DocumentDetailPage.tsx
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
-import Header from '../components/Layout/Header';
-import Footer from '../components/Layout/Footer';
-import { documentService, Document } from '../services/document.service';
+import { useAuth } from '@hooks/useAuth';
+import Header from '@components/Layout/Header';
+import Footer from '@components/Layout/Footer';
+import { documentService, Document } from '@services/document.service';
 
 export default function DocumentDetailPage() {
     const { id } = useParams<{ id: string }>();
@@ -36,6 +36,128 @@ export default function DocumentDetailPage() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleDelete = async () => {
+        if (!document) return;
+        if (window.confirm('Voulez-vous vraiment supprimer ce document ?')) {
+            try {
+                await documentService.deleteDocument(document.id);
+                navigate('/documents');
+            } catch (err) {
+                console.error('Erreur de suppression:', err);
+                alert('❌ Erreur lors de la suppression');
+            }
+        }
+    };
+
+    // 🔥 Fonction pour afficher le contenu formaté
+    const afficherContenu = (contenu: string | undefined) => {
+        if (!contenu) return <p className="text-gray-500 text-sm">Aucun contenu</p>;
+
+        try {
+            const cleanContent = contenu.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+
+            // Si c'est du JSON
+            if (cleanContent.startsWith('{') || cleanContent.startsWith('[')) {
+                const data = JSON.parse(cleanContent);
+                return (
+                    <div className="space-y-2">
+                        {data.arriveLe && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">Date d'arrivée :</span>
+                                <span>{new Date(data.arriveLe).toLocaleDateString('fr-FR')}</span>
+                            </div>
+                        )}
+                        {data.numeroAffecte && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">N° affecté :</span>
+                                <span>{data.numeroAffecte}</span>
+                            </div>
+                        )}
+                        {data.resume && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">Résumé :</span>
+                                <span>{data.resume}</span>
+                            </div>
+                        )}
+                        {data.affecteA && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">Affecté à :</span>
+                                <span>{data.affecteA}</span>
+                            </div>
+                        )}
+                        {data.commentaire && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">Commentaire :</span>
+                                <span>{data.commentaire}</span>
+                            </div>
+                        )}
+                        {data.motifRetour && (
+                            <div className="flex">
+                                <span className="font-medium text-orange-600 w-40">Motif du retour :</span>
+                                <span className="text-orange-600">{data.motifRetour}</span>
+                            </div>
+                        )}
+                        {data.motifRejet && (
+                            <div className="flex">
+                                <span className="font-medium text-red-600 w-40">Motif du rejet :</span>
+                                <span className="text-red-600">{data.motifRejet}</span>
+                            </div>
+                        )}
+                        {data.destinataire && (
+                            <div className="flex">
+                                <span className="font-medium text-gray-600 w-40">Destinataire :</span>
+                                <span>{data.destinataire}</span>
+                            </div>
+                        )}
+                    </div>
+                );
+            }
+
+            // Si c'est du HTML
+            if (cleanContent.includes('<') && cleanContent.includes('>')) {
+                return <div dangerouslySetInnerHTML={{ __html: cleanContent }} />;
+            }
+
+            return <p className="text-gray-700 whitespace-pre-wrap">{cleanContent}</p>;
+        } catch {
+            return <p className="text-gray-700 whitespace-pre-wrap">{contenu}</p>;
+        }
+    };
+
+    const getStatutLabel = (etat: string | undefined) => {
+        if (!etat) return 'Inconnu';
+        const labels: Record<string, string> = {
+            'BROUILLON': 'Brouillon',
+            'RECU': 'Reçu',
+            'SOUMIS': 'Soumis',
+            'VALIDE': 'Validé',
+            'EN_ATTENTE': 'En attente',
+            'EN_TRAITEMENT': 'En traitement',
+            'ARCHIVE': 'Archivé',
+            'REJETE': 'Rejeté',
+            'RETOURNE': 'Retourné pour correction',
+            'TRANSFERE': 'Transféré'
+        };
+        return labels[etat.toUpperCase()] || etat;
+    };
+
+    const getStatutColor = (etat: string | undefined) => {
+        if (!etat) return 'bg-gray-100 text-gray-800';
+        const colors: Record<string, string> = {
+            'BROUILLON': 'bg-gray-100 text-gray-800',
+            'RECU': 'bg-blue-100 text-blue-800',
+            'SOUMIS': 'bg-purple-100 text-purple-800',
+            'VALIDE': 'bg-green-100 text-green-800',
+            'EN_ATTENTE': 'bg-yellow-100 text-yellow-800',
+            'EN_TRAITEMENT': 'bg-orange-100 text-orange-800',
+            'ARCHIVE': 'bg-gray-100 text-gray-800',
+            'REJETE': 'bg-red-100 text-red-800',
+            'RETOURNE': 'bg-orange-100 text-orange-800',
+            'TRANSFERE': 'bg-blue-100 text-blue-800'
+        };
+        return colors[etat.toUpperCase()] || 'bg-gray-100 text-gray-800';
     };
 
     if (!user) return null;
@@ -75,38 +197,6 @@ export default function DocumentDetailPage() {
         );
     }
 
-    const getCategorieLabel = (categorie: string) => {
-        const labels: Record<string, string> = {
-            'COURRIER_ARRIVE': 'Courrier arrivé',
-            'COURRIER_DEPART': 'Courrier départ',
-            'TDR': 'TDR',
-            'AUTRE': 'Autre document'
-        };
-        return labels[categorie] || categorie;
-    };
-
-    const getEtatBadge = (etat: string) => {
-        const colors: Record<string, string> = {
-            'EN_ATTENTE': 'bg-yellow-100 text-yellow-800',
-            'EN_TRAITEMENT': 'bg-blue-100 text-blue-800',
-            'TRAITE': 'bg-green-100 text-green-800',
-            'CLOTURE': 'bg-gray-100 text-gray-800',
-            'ARCHIVE': 'bg-purple-100 text-purple-800'
-        };
-        const labels: Record<string, string> = {
-            'EN_ATTENTE': 'En attente',
-            'EN_TRAITEMENT': 'En traitement',
-            'TRAITE': 'Traité',
-            'CLOTURE': 'Clôturé',
-            'ARCHIVE': 'Archivé'
-        };
-        return (
-            <span className={`px-3 py-1 text-sm font-semibold rounded-full ${colors[etat] || 'bg-gray-100'}`}>
-                {labels[etat] || etat}
-            </span>
-        );
-    };
-
     return (
         <div className="min-h-screen flex flex-col bg-gray-50">
             <Header user={user} />
@@ -126,15 +216,17 @@ export default function DocumentDetailPage() {
                 <div className="bg-white rounded-lg shadow-lg overflow-hidden">
                     {/* En-tête */}
                     <div className="bg-gradient-to-r from-blue-600 to-indigo-700 px-6 py-5">
-                        <div className="flex justify-between items-start">
-                            <div>
-                                <h1 className="text-2xl font-bold text-white">{document.titre || 'Document'}</h1>
+                        <div className="flex flex-wrap justify-between items-start gap-4">
+                            <div className="flex-1 min-w-0">
+                                <h1 className="text-2xl font-bold text-white break-words">{document.titre || 'Document'}</h1>
                                 <p className="text-white/80 text-sm mt-1">
-                                    {getCategorieLabel(document.categorie || '')}
+                                    {document.categorie || 'Non catégorisé'}
                                 </p>
                             </div>
-                            <div>
-                                {getEtatBadge(document.etat || '')}
+                            <div className="flex-shrink-0">
+                                <span className={`px-3 py-1 text-sm font-semibold rounded-full ${getStatutColor(document.etat)}`}>
+                                    {getStatutLabel(document.etat)}
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -175,17 +267,17 @@ export default function DocumentDetailPage() {
                             </div>
                         )}
 
-                        {/* Contenu */}
+                        {/* Contenu formaté */}
                         {document.contenu && (
                             <div>
                                 <label className="block text-sm font-medium text-gray-500 mb-1">Contenu</label>
-                                <div className="p-4 bg-gray-50 rounded-lg prose max-w-none">
-                                    <div dangerouslySetInnerHTML={{ __html: document.contenu }} />
+                                <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                                    {afficherContenu(document.contenu)}
                                 </div>
                             </div>
                         )}
 
-                        {/* Fichier */}
+                        {/* Fichier joint */}
                         {document.cheminFichierOriginal && (
                             <div>
                                 <label className="block text-sm font-medium text-gray-500 mb-1">Fichier joint</label>
@@ -193,54 +285,17 @@ export default function DocumentDetailPage() {
                                     <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                     </svg>
-                                    <span className="text-sm text-gray-700 flex-1">
+                                    <span className="text-sm text-gray-700 flex-1 truncate">
                                         {document.cheminFichierOriginal.split('/').pop() || 'Fichier'}
                                     </span>
                                     <a
-                                        href={`http://localhost:8080/api/documents/${document.id}/download`}
+                                        href={`/api/documents/${document.id}/download`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors"
+                                        className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded-lg transition-colors flex-shrink-0"
                                     >
                                         Télécharger
                                     </a>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* Signatures */}
-                        {(document.signatureElectronique || document.signatureChef || document.signatureDirecteur) && (
-                            <div className="border-t pt-4">
-                                <h3 className="text-sm font-medium text-gray-500 mb-3">Signatures</h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                    {document.signatureChef && (
-                                        <div className="bg-gray-50 p-3 rounded-lg">
-                                            <p className="text-xs text-gray-500">Signature Chef</p>
-                                            <p className="text-sm font-medium">{document.signatureChef}</p>
-                                            {document.dateSignatureChef && (
-                                                <p className="text-xs text-gray-400">
-                                                    {new Date(document.dateSignatureChef).toLocaleDateString('fr-FR')}
-                                                </p>
-                                            )}
-                                            {document.commentaireChef && (
-                                                <p className="text-xs text-gray-600 mt-1">{document.commentaireChef}</p>
-                                            )}
-                                        </div>
-                                    )}
-                                    {document.signatureDirecteur && (
-                                        <div className="bg-gray-50 p-3 rounded-lg">
-                                            <p className="text-xs text-gray-500">Signature Directeur</p>
-                                            <p className="text-sm font-medium">{document.signatureDirecteur}</p>
-                                            {document.dateSignatureDirecteur && (
-                                                <p className="text-xs text-gray-400">
-                                                    {new Date(document.dateSignatureDirecteur).toLocaleDateString('fr-FR')}
-                                                </p>
-                                            )}
-                                            {document.commentaireDirecteur && (
-                                                <p className="text-xs text-gray-600 mt-1">{document.commentaireDirecteur}</p>
-                                            )}
-                                        </div>
-                                    )}
                                 </div>
                             </div>
                         )}
@@ -265,18 +320,7 @@ export default function DocumentDetailPage() {
                             Modifier
                         </button>
                         <button
-                            onClick={() => {
-                                if (window.confirm('Voulez-vous vraiment supprimer ce document ?')) {
-                                    documentService.deleteDocument(document.id)
-                                        .then(() => {
-                                            navigate('/documents');
-                                        })
-                                        .catch(err => {
-                                            console.error('Erreur de suppression:', err);
-                                            alert('❌ Erreur lors de la suppression');
-                                        });
-                                }
-                            }}
+                            onClick={handleDelete}
                             className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
                         >
                             Supprimer

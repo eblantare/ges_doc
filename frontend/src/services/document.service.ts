@@ -37,22 +37,51 @@ export interface ApiResponse<T> {
 
 export const documentService = {
     async getAllDocuments(): Promise<Document[]> {
-        const response = await api.get<ApiResponse<Document[]>>('/documents/recherche');
-        return response.data.data;
+        try {
+            const response = await api.get<ApiResponse<Document[]>>('/documents/recherche');
+            console.log('📄 getAllDocuments - documents:', response.data.data?.length || 0);
+            return response.data.data || [];
+        } catch (error) {
+            console.error('❌ Erreur getAllDocuments:', error);
+            return [];
+        }
     },
 
     async getDocumentById(id: number): Promise<Document> {
+        console.log('📄 getDocumentById - ID:', id);
         const response = await api.get<ApiResponse<Document>>(`/documents/${id}`);
+        console.log('📄 Document récupéré:', response.data.data);
         return response.data.data;
     },
 
     async createDocument(document: FormData): Promise<Document> {
+        console.log('📤 createDocument');
         const response = await api.post<ApiResponse<Document>>('/documents/creer', document);
+        console.log('✅ Document créé:', response.data.data);
         return response.data.data;
     },
 
     async updateDocument(id: number, document: FormData): Promise<Document> {
-        const response = await api.put<ApiResponse<Document>>(`/documents/${id}`, document);
+        console.log('========================================');
+        console.log('📤 updateDocument - ID:', id);
+
+        // 🔥 Afficher TOUS les champs du FormData
+        console.log('📤 Contenu du FormData:');
+        for (const pair of document.entries()) {
+            console.log('  -', pair[0], '=', pair[1]);
+        }
+        console.log('========================================');
+
+        const response = await api.put<ApiResponse<Document>>(`/documents/${id}`, document, {
+            headers: {
+                'Content-Type': 'multipart/form-data',
+            },
+        });
+
+        console.log('✅ Réponse du backend:', response.data);
+        console.log('✅ STATUT RETOURNÉ:', response.data.data?.etat);
+        console.log('========================================');
+
         return response.data.data;
     },
 
@@ -65,9 +94,6 @@ export const documentService = {
         return response.data.data;
     },
 
-    /**
-     * Soumettre un document à un destinataire spécifique
-     */
     async soumettreApprobation(id: number, destinataireId: number, commentaire?: string): Promise<Document> {
         const response = await api.post<ApiResponse<Document>>(`/documents/${id}/soumettre`, {
             destinataireId,

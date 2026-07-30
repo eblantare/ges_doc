@@ -1,3 +1,5 @@
+// backend/src/main/java/com/app/document/service/UserService.java
+
 package com.app.document.service;
 
 import lombok.RequiredArgsConstructor;
@@ -35,7 +37,11 @@ public class UserService {
         log.info("Création d'un nouvel utilisateur: {}", userDTO.getUsername());
 
         if (userRepository.existsByUsername(userDTO.getUsername())) {
-            throw new BusinessException("Nom d'utilisateur déjà existant");
+            throw new BusinessException("Le nom d'utilisateur '" + userDTO.getUsername() + "' est déjà utilisé");
+        }
+
+        if (userRepository.existsByEmail(userDTO.getEmail())) {
+            throw new BusinessException("L'email '" + userDTO.getEmail() + "' est déjà utilisé");
         }
 
         User user = new User();
@@ -44,6 +50,11 @@ public class UserService {
         user.setNom(userDTO.getNom());
         user.setPrenom(userDTO.getPrenom());
         user.setEmail(userDTO.getEmail());
+
+        user.setTelephone(userDTO.getTelephone());
+        user.setMatricule(userDTO.getMatricule());
+        user.setFonction(userDTO.getFonction());
+        user.setGrade(userDTO.getGrade());
         user.setNiveauHierarchique(userDTO.getNiveauHierarchique());
         user.setActif(true);
 
@@ -76,9 +87,38 @@ public class UserService {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé"));
 
+        // 🔥 Vérifier si le username existe déjà (sauf pour l'utilisateur lui-même)
+        if (userDTO.getUsername() != null && !userDTO.getUsername().equals(user.getUsername())) {
+            if (userRepository.existsByUsername(userDTO.getUsername())) {
+                throw new BusinessException("Le nom d'utilisateur '" + userDTO.getUsername() + "' est déjà utilisé par un autre utilisateur");
+            }
+            user.setUsername(userDTO.getUsername());
+        }
+
+        // 🔥 Vérifier si l'email existe déjà (sauf pour l'utilisateur lui-même)
+        if (userDTO.getEmail() != null && !userDTO.getEmail().equals(user.getEmail())) {
+            if (userRepository.existsByEmail(userDTO.getEmail())) {
+                throw new BusinessException("L'email '" + userDTO.getEmail() + "' est déjà utilisé par un autre utilisateur");
+            }
+            user.setEmail(userDTO.getEmail());
+        }
+
         user.setNom(userDTO.getNom());
         user.setPrenom(userDTO.getPrenom());
-        user.setEmail(userDTO.getEmail());
+
+        if (userDTO.getTelephone() != null) {
+            user.setTelephone(userDTO.getTelephone());
+        }
+        if (userDTO.getMatricule() != null) {
+            user.setMatricule(userDTO.getMatricule());
+        }
+        if (userDTO.getFonction() != null) {
+            user.setFonction(userDTO.getFonction());
+        }
+        if (userDTO.getGrade() != null) {
+            user.setGrade(userDTO.getGrade());
+        }
+
         user.setNiveauHierarchique(userDTO.getNiveauHierarchique());
         user.setActif(userDTO.isActif());
 
@@ -180,11 +220,17 @@ public class UserService {
         dto.setNom(user.getNom());
         dto.setPrenom(user.getPrenom());
         dto.setEmail(user.getEmail());
+        dto.setTelephone(user.getTelephone());
+        dto.setMatricule(user.getMatricule());
+        dto.setFonction(user.getFonction());
+        dto.setGrade(user.getGrade());
         dto.setNiveauHierarchique(user.getNiveauHierarchique());
         dto.setActif(user.isActif());
 
         if (user.getSuperieurHierarchique() != null) {
             dto.setSuperieurId(user.getSuperieurHierarchique().getId());
+            dto.setSuperieurNom(user.getSuperieurHierarchique().getNom() + " " +
+                    user.getSuperieurHierarchique().getPrenom());
         }
 
         if (user.getRoles() != null && !user.getRoles().isEmpty()) {
@@ -194,5 +240,10 @@ public class UserService {
         }
 
         return dto;
+    }
+
+    public User findByUsername(String username) {
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé: " + username));
     }
 }

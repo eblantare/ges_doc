@@ -1,3 +1,5 @@
+// backend/src/main/java/com/app/document/controller/UserController.java
+
 package com.app.document.controller;
 
 import lombok.RequiredArgsConstructor;
@@ -19,9 +21,11 @@ import com.app.document.service.UserService;
 import com.app.document.service.RoleService;
 import com.app.document.exception.ResourceNotFoundException;
 import jakarta.validation.Valid;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
-@Slf4j  // ✅ Ajouter ceci pour les logs
+@Slf4j
 @RestController
 @RequestMapping("/api/users")
 @RequiredArgsConstructor
@@ -55,6 +59,42 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(userDTO, "Profil récupéré"));
     }
 
+    // 🔥 Nouvel endpoint pour vérifier la disponibilité du username
+    @GetMapping("/check-username")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> checkUsernameAvailability(
+            @RequestParam String username) {
+        try {
+            boolean exists = userRepository.existsByUsername(username);
+            Map<String, Boolean> data = new HashMap<>();
+            data.put("available", !exists);
+            return ResponseEntity.ok(ApiResponse.success(data, exists ? "Nom d'utilisateur déjà pris" : "Nom d'utilisateur disponible"));
+        } catch (Exception e) {
+            log.error("Erreur lors de la vérification du username", e);
+            Map<String, Boolean> data = new HashMap<>();
+            data.put("available", false);
+            return ResponseEntity.badRequest().body(ApiResponse.error("Erreur lors de la vérification", 400));
+        }
+    }
+
+    // 🔥 Nouvel endpoint pour vérifier la disponibilité de l'email
+    @GetMapping("/check-email")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ApiResponse<Map<String, Boolean>>> checkEmailAvailability(
+            @RequestParam String email) {
+        try {
+            boolean exists = userRepository.existsByEmail(email);
+            Map<String, Boolean> data = new HashMap<>();
+            data.put("available", !exists);
+            return ResponseEntity.ok(ApiResponse.success(data, exists ? "Email déjà utilisé" : "Email disponible"));
+        } catch (Exception e) {
+            log.error("Erreur lors de la vérification de l'email", e);
+            Map<String, Boolean> data = new HashMap<>();
+            data.put("available", false);
+            return ResponseEntity.badRequest().body(ApiResponse.error("Erreur lors de la vérification", 400));
+        }
+    }
+
     @PostMapping
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserDTO>> createUser(
@@ -81,7 +121,6 @@ public class UserController {
             @Valid @RequestBody UserUpdateDTO userDTO,
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        // ✅ LOG pour voir les données reçues
         log.info("🟡 Mise à jour utilisateur {} avec les données: {}", id, userDTO);
 
         if (userDetails == null) {

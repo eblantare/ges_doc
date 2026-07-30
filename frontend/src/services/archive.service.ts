@@ -17,15 +17,80 @@ export interface ApiResponse<T> {
     statusCode: number;
 }
 
-// Mapping des catégories d'archives
+// 🔥 Mapping des catégories d'archives avec nouvelles entrées
 export const archiveCategories: ArchiveCategory[] = [
-    { id: 'rapport-reunion-personnel', label: 'Rapport réunion personnel', icon: '📋', description: 'Comptes-rendus de réunions personnelles', code: 'RAPPORT_REUNION' },
-    { id: 'psn', label: 'PSN', icon: '📊', description: 'Plans de sauvegarde et de continuité', code: 'PSN' },
-    { id: 'pse', label: 'PSE', icon: '📈', description: 'Plans de sauvegarde de l\'emploi', code: 'PSE' },
-    { id: 'rapport-annuelle', label: 'Rapport annuelle', icon: '📅', description: 'Rapports annuels d\'activité', code: 'RAPPORT_ANNUEL' },
-    { id: 'pta', label: 'PTA', icon: '📑', description: 'Plans de travail annuels', code: 'PTA' },
-    { id: 'rapport-campagne', label: 'Rapport Campagne', icon: '📣', description: 'Rapports de campagne', code: 'RAPPORT_CAMPAGNE' },
-    { id: 'autres-rapports', label: 'Autres rapports', icon: '📁', description: 'Autres types de rapports', code: 'AUTRES_RAPPORTS' },
+    // 📥 Courriers arrivés archivés
+    {
+        id: 'courriers-arrives-archives',
+        label: 'Courriers arrivés',
+        icon: '📥',
+        description: 'Courriers arrivés archivés',
+        code: 'COURRIER_ARRIVE'
+    },
+    // 📤 Courriers départ archivés
+    {
+        id: 'courriers-depart-archives',
+        label: 'Courriers départ',
+        icon: '📤',
+        description: 'Courriers départ archivés',
+        code: 'COURRIER_DEPART'
+    },
+    // 📋 Rapport réunion personnel
+    {
+        id: 'rapport-reunion-personnel',
+        label: 'Rapport réunion personnel',
+        icon: '📋',
+        description: 'Comptes-rendus de réunions personnelles',
+        code: 'RAPPORT_REUNION'
+    },
+    // 📊 PSN
+    {
+        id: 'psn',
+        label: 'PSN',
+        icon: '📊',
+        description: 'Plans de sauvegarde et de continuité',
+        code: 'PSN'
+    },
+    // 📈 PSE
+    {
+        id: 'pse',
+        label: 'PSE',
+        icon: '📈',
+        description: 'Plans de sauvegarde de l\'emploi',
+        code: 'PSE'
+    },
+    // 📅 Rapport annuelle
+    {
+        id: 'rapport-annuelle',
+        label: 'Rapport annuelle',
+        icon: '📅',
+        description: 'Rapports annuels d\'activité',
+        code: 'RAPPORT_ANNUEL'
+    },
+    // 📑 PTA
+    {
+        id: 'pta',
+        label: 'PTA',
+        icon: '📑',
+        description: 'Plans de travail annuels',
+        code: 'PTA'
+    },
+    // 📣 Rapport Campagne
+    {
+        id: 'rapport-campagne',
+        label: 'Rapport Campagne',
+        icon: '📣',
+        description: 'Rapports de campagne',
+        code: 'RAPPORT_CAMPAGNE'
+    },
+    // 📁 Autres rapports
+    {
+        id: 'autres-rapports',
+        label: 'Autres rapports',
+        icon: '📁',
+        description: 'Autres types de rapports',
+        code: 'AUTRES_RAPPORTS'
+    },
 ];
 
 export const archiveService = {
@@ -70,17 +135,11 @@ export const archiveService = {
         await api.delete(`/documents/archives/${id}/permanent`);
     },
 
-    /**
-     * ✅ NOUVELLE MÉTHODE : Restaurer avec copie
-     */
     async restoreArchive(id: number): Promise<Document> {
         const response = await api.post<ApiResponse<Document>>(`/documents/archives/${id}/restaurer`);
         return response.data.data;
     },
 
-    /**
-     * ✅ NOUVELLE MÉTHODE : Créer une copie avant restauration
-     */
     async copyAndRestoreArchive(id: number): Promise<{ original: Document; copy: Document }> {
         const response = await api.post<ApiResponse<{ original: Document; copy: Document }>>(
             `/documents/archives/${id}/copier-restaurer`

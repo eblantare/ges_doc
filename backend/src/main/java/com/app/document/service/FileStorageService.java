@@ -30,6 +30,11 @@ public class FileStorageService {
     private final String pdfDir = "uploads/pdfs/";
     private final String scanDir = "uploads/scans/";
 
+    // 🔥 AJOUT : Méthode storeFile (alias de stockerFichier)
+    public String storeFile(MultipartFile file) {
+        return stockerFichier(file, "DOC_" + System.currentTimeMillis());
+    }
+
     public String stockerFichier(MultipartFile file, String reference) {
         try {
             Path uploadPath = Paths.get(uploadDir);
@@ -37,12 +42,14 @@ public class FileStorageService {
                 Files.createDirectories(uploadPath);
             }
 
+            // 🔥 Utiliser le nom original du fichier
             String originalFilename = file.getOriginalFilename();
             String extension = "";
             if (originalFilename != null && originalFilename.contains(".")) {
                 extension = originalFilename.substring(originalFilename.lastIndexOf("."));
             }
-            String filename = reference + "_" + System.currentTimeMillis() + extension;
+            // 🔥 Garder le nom original
+            String filename = originalFilename != null ? originalFilename : reference + "_" + System.currentTimeMillis() + extension;
 
             Path filePath = uploadPath.resolve(filename);
             Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
@@ -195,9 +202,6 @@ public class FileStorageService {
         return sb.toString();
     }
 
-    /**
-     * ✅ Générer un PDF signé avec les signatures officielles
-     */
     public void genererPdfSigne(Document document) {
         try {
             log.info("Génération du PDF signé pour le document ID: {}", document.getId());
@@ -224,7 +228,6 @@ public class FileStorageService {
             content.append("CONTENU :\n");
             content.append(document.getContenu() != null ? document.getContenu() : "Aucun contenu").append("\n\n");
 
-            // ✅ Signatures officielles
             content.append("========================================\n");
             content.append("           SIGNATURES OFFICIELLES      \n");
             content.append("========================================\n\n");

@@ -1,4 +1,5 @@
 // frontend/src/services/user.service.ts
+
 import api from './api';
 
 export interface User {
@@ -9,6 +10,7 @@ export interface User {
   email: string;
   actif: boolean;
   roles: string[];
+  menuIds?: string[]; // 🔥 Ajout des menus
 }
 
 interface ApiResponse<T> {
@@ -42,6 +44,7 @@ export const userService = {
     password: string;
     roles: string[];
     actif: boolean;
+    menuIds?: string[]; // 🔥 Ajout des menus
   }): Promise<User> {
     const response = await api.post<ApiResponse<User>>('/users', userData);
     return response.data.data;
@@ -54,6 +57,7 @@ export const userService = {
     password?: string;
     roles: string[];
     actif: boolean;
+    menuIds?: string[]; // 🔥 Ajout des menus
   }): Promise<User> {
     const response = await api.put<ApiResponse<User>>(`/users/${id}`, userData);
     return response.data.data;

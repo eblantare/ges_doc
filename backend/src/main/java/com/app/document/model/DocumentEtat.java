@@ -1,3 +1,5 @@
+// C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\DocumentEtat.java
+
 package com.app.document.model;
 
 public enum DocumentEtat {
@@ -8,8 +10,14 @@ public enum DocumentEtat {
     REJETE_DIRECTEUR("Rejeté par le directeur"),
     EN_COURS("En cours de traitement"),
     VALIDE("Validé"),
+    ENVOYE("Envoyé"),
+    RECU("Reçu"),
     ARCHIVE("Archivé"),
-    REJETE("Rejeté");
+    SOUMIS("Soumis"),        // 🔥 Changé de "soumis" à "Soumis"
+    CLOTURE("Cloturé"),
+    REJETE("Rejeté"),
+    RETOURNE("Retourné pour correction"),  // 🆕
+    TRANSFERE("Transféré au service");     // 🆕
 
     private final String libelle;
 
