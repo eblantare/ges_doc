@@ -19,13 +19,22 @@ import java.util.Arrays;
 @EnableMethodSecurity(prePostEnabled = true)
 public class SecurityConfig {
 
+    // Dans SecurityConfig.java
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(csrf -> csrf.disable())
                 .authorizeRequests()
-                .antMatchers("/api/auth/**", "/api/conges/**", "/camunda/**", "/swagger-ui/**", "/api-docs/**").permitAll()
+                .antMatchers(
+                        "/api/auth/**",
+                        "/api/conges/**",
+                        "/camunda/**",
+                        "/swagger-ui/**",
+                        "/api-docs/**",
+                        "/uploads/**",      // 🔥 Permettre l'accès aux fichiers uploadés
+                        "/api/files/**"     // 🔥 Permettre l'accès via l'API fichiers
+                ).permitAll()
                 .anyRequest().authenticated()
                 .and()
                 .httpBasic().disable()

@@ -7,6 +7,7 @@ import com.app.document.model.User;
 import com.app.document.model.UserMenu;
 import com.app.document.repository.MenuRepository;
 import com.app.document.repository.UserMenuRepository;
+import com.app.document.repository.UserRepository; // 🔥 AJOUT
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ import java.util.stream.Collectors;
 public class MenuService {
     private final MenuRepository menuRepository;
     private final UserMenuRepository userMenuRepository;
+    private final UserRepository userRepository; // 🔥 AJOUT
 
     public List<Menu> getAllMenus() {
         return menuRepository.findByParentIsNullOrderByDisplayOrderAsc();
@@ -42,16 +44,19 @@ public class MenuService {
 
     @Transactional
     public void assignMenusToUser(Long userId, List<String> menuIds) {
+        log.info("📥 assignMenusToUser - userId: {}, menuIds: {}", userId, menuIds);
+
         // Supprimer les anciennes associations
         userMenuRepository.deleteByUserId(userId);
 
         if (menuIds == null || menuIds.isEmpty()) {
+            log.info("ℹ️ Aucun menu à assigner pour l'utilisateur {}", userId);
             return;
         }
 
         // Récupérer l'utilisateur
-        User user = new User();
-        user.setId(userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé: " + userId));
 
         // Créer les nouvelles associations
         List<UserMenu> userMenus = new ArrayList<>();
@@ -63,18 +68,24 @@ public class MenuService {
                 userMenu.setUser(user);
                 userMenu.setMenu(menu);
                 userMenus.add(userMenu);
+                log.debug("✅ Menu ajouté: {}", menuId);
+            } else {
+                log.warn("⚠️ Menu non trouvé: {}", menuId);
             }
         }
 
         if (!userMenus.isEmpty()) {
             userMenuRepository.saveAll(userMenus);
+            log.info("✅ {} menus assignés à l'utilisateur {}", userMenus.size(), userId);
+        } else {
+            log.warn("⚠️ Aucun menu valide à assigner pour l'utilisateur {}", userId);
         }
-
-        log.info("Menus assignés à l'utilisateur {}: {}", userId, menuIds);
     }
 
     public List<Map<String, Object>> getMenuTreeForUser(Long userId) {
         List<String> userMenuIds = userMenuRepository.findMenuIdsByUserId(userId);
+        log.info("📥 getMenuTreeForUser - userId: {}, menuIds: {}", userId, userMenuIds);
+
         List<Menu> rootMenus = menuRepository.findByParentIsNullOrderByDisplayOrderAsc();
 
         return buildMenuTree(rootMenus, userMenuIds);
@@ -87,12 +98,6 @@ public class MenuService {
             // Vérifier si l'utilisateur a accès à ce menu
             if (!userMenuIds.contains(menu.getMenuId())) {
                 continue;
-            }
-
-            // Vérifier la permission
-            if (menu.getPermission() != null && !menu.getPermission().isEmpty()) {
-                // La vérification de la permission se fait au niveau du contrôleur
-                // car on n'a pas le contexte utilisateur ici
             }
 
             Map<String, Object> menuMap = new HashMap<>();

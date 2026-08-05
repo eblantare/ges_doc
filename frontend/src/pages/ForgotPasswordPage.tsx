@@ -99,147 +99,155 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 to-blue-700">
-      <div className="max-w-md w-full p-8 bg-white rounded-lg shadow-2xl">
-        <div className="text-center mb-8">
-          <div className="flex justify-center">
-            <div className="bg-blue-100 p-4 rounded-full">
-              <svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#2563eb" strokeWidth={1.5}>
-                <path d="M4 21h16M12 21v-8M8 21v-4M16 21v-4M12 3L3 8v3h18V8l-9-5z"/>
-                <path d="M6 11v2M10 11v2M14 11v2M18 11v2"/>
-              </svg>
-            </div>
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-900 to-blue-700">
+        <div className="max-w-sm w-full p-6 bg-white rounded-xl shadow-2xl">
+
+          {/* --- EN-TÊTE AVEC LE LOGO PNLP --- */}
+          <div className="flex justify-center mb-4">
+            <img
+                src="/logo_pnlp.png"
+                alt="Logo PNLP"
+                className="h-20 w-auto object-contain"
+            />
           </div>
-          <h2 className="mt-4 text-3xl font-bold text-gray-900">Mot de passe oublié</h2>
-          <p className="mt-2 text-sm text-gray-600">
-            {step === 'email' && 'Entrez votre email pour réinitialiser votre mot de passe'}
-            {step === 'code' && 'Entrez le code de vérification reçu par email'}
-            {step === 'reset' && 'Créez votre nouveau mot de passe'}
-          </p>
+
+          <div className="text-center mb-6">
+            <h2 className="text-2xl font-bold text-gray-800">Mot de passe oublié</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              {step === 'email' && 'Entrez votre email pour réinitialiser votre mot de passe'}
+              {step === 'code' && 'Entrez le code de vérification reçu par email'}
+              {step === 'reset' && 'Créez votre nouveau mot de passe'}
+            </p>
+          </div>
+
+          {error && (
+              <div className="mb-4 bg-red-50 border-l-4 border-red-500 text-red-700 px-3 py-2 rounded text-sm">
+                {error}
+              </div>
+          )}
+
+          {success && (
+              <div className="mb-4 bg-green-50 border-l-4 border-green-500 text-green-700 px-3 py-2 rounded text-sm">
+                {success}
+              </div>
+          )}
+
+          {step === 'email' && (
+              <form className="space-y-4" onSubmit={handleSendCode}>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">
+                    Adresse email
+                  </label>
+                  <input
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm placeholder-gray-400"
+                      placeholder="votre@email.com"
+                      required
+                      disabled={loading}
+                  />
+                </div>
+                <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-60 transition shadow-sm"
+                >
+                  {loading ? 'Envoi en cours...' : 'Envoyer le code'}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => navigate('/login')}
+                    className="w-full mt-2 text-sm text-blue-600 hover:text-blue-800 hover:underline transition"
+                >
+                  ← Retour à la connexion
+                </button>
+              </form>
+          )}
+
+          {step === 'code' && (
+              <form className="space-y-4" onSubmit={handleVerifyCode}>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">
+                    Code de vérification
+                  </label>
+                  <input
+                      type="text"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm placeholder-gray-400 text-center font-mono tracking-widest"
+                      placeholder="123456"
+                      maxLength={6}
+                      required
+                      disabled={loading}
+                  />
+                  <p className="mt-1.5 text-xs text-gray-500">
+                    Un code à 6 chiffres a été envoyé à <span className="font-semibold">{email}</span>
+                  </p>
+                </div>
+                <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-md text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-60 transition shadow-sm"
+                >
+                  {loading ? 'Vérification...' : 'Vérifier le code'}
+                </button>
+                <button
+                    type="button"
+                    onClick={() => setStep('email')}
+                    className="w-full mt-2 text-sm text-gray-500 hover:text-gray-700 hover:underline transition"
+                >
+                  Modifier l'email
+                </button>
+              </form>
+          )}
+
+          {step === 'reset' && (
+              <form className="space-y-4" onSubmit={handleResetPassword}>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">
+                    Nouveau mot de passe
+                  </label>
+                  <input
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm placeholder-gray-400"
+                      placeholder="Minimum 8 caractères"
+                      required
+                      disabled={loading}
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">
+                    Confirmer le mot de passe
+                  </label>
+                  <input
+                      type="password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full px-3 py-2.5 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition text-sm placeholder-gray-400"
+                      placeholder="Répétez le mot de passe"
+                      required
+                      disabled={loading}
+                  />
+                </div>
+                <button
+                    type="submit"
+                    disabled={loading}
+                    className="w-full flex justify-center py-2.5 px-4 border border-transparent rounded-md text-sm font-medium text-white bg-green-600 hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 disabled:opacity-60 transition shadow-sm"
+                >
+                  {loading ? 'Réinitialisation...' : 'Réinitialiser le mot de passe'}
+                </button>
+              </form>
+          )}
+
+          <div className="mt-6 pt-4 border-t border-gray-200 text-center">
+            <p className="text-[10px] text-gray-400 tracking-wider">
+              Gestion Documentaire v1.0.0
+            </p>
+          </div>
         </div>
-
-        {error && (
-          <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="mb-4 bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg text-sm">
-            {success}
-          </div>
-        )}
-
-        {step === 'email' && (
-          <form onSubmit={handleSendCode}>
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Adresse email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                placeholder="votre@email.com"
-                required
-                disabled={loading}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-50"
-            >
-              {loading ? 'Envoi en cours...' : 'Envoyer le code'}
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="w-full mt-3 text-gray-600 hover:text-gray-800 text-sm"
-            >
-              Retour à la connexion
-            </button>
-          </form>
-        )}
-
-        {step === 'code' && (
-          <form onSubmit={handleVerifyCode}>
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Code de vérification
-              </label>
-              <input
-                type="text"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                placeholder="123456"
-                maxLength={6}
-                required
-                disabled={loading}
-              />
-              <p className="mt-2 text-xs text-gray-500">
-                Un code à 6 chiffres a été envoyé à {email}
-              </p>
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-50"
-            >
-              {loading ? 'Vérification...' : 'Vérifier le code'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setStep('email')}
-              className="w-full mt-3 text-gray-600 hover:text-gray-800 text-sm"
-            >
-              Modifier l'email
-            </button>
-          </form>
-        )}
-
-        {step === 'reset' && (
-          <form onSubmit={handleResetPassword}>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nouveau mot de passe
-              </label>
-              <input
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                placeholder="Minimum 8 caractères"
-                required
-                disabled={loading}
-              />
-            </div>
-            <div className="mb-6">
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Confirmer le mot de passe
-              </label>
-              <input
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition"
-                placeholder="Répétez le mot de passe"
-                required
-                disabled={loading}
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-4 rounded-lg transition disabled:opacity-50"
-            >
-              {loading ? 'Réinitialisation...' : 'Réinitialiser le mot de passe'}
-            </button>
-          </form>
-        )}
       </div>
-    </div>
   );
 }

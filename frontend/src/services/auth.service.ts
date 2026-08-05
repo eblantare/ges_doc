@@ -24,7 +24,6 @@ class AuthService {
     }
   }
 
-  // Dans auth.service.ts
   async login(credentials: LoginCredentials): Promise<LoginResponse> {
     console.log('AuthService - Tentative de connexion:', credentials.username);
 
@@ -34,19 +33,13 @@ class AuthService {
 
     console.log('AuthService - Réponse brute:', response.data);
 
-    // Vérifier la structure des rôles
-    console.log('AuthService - Rôles reçus:', response.data.roles);
-    console.log('AuthService - Type des rôles:', typeof response.data.roles);
-
     if (response.data && response.data.id) {
-      // S'assurer que les rôles sont toujours un tableau
       let rolesArray: string[] = [];
       if (response.data.roles && Array.isArray(response.data.roles)) {
         rolesArray = response.data.roles;
       } else if (response.data.role) {
         rolesArray = [response.data.role];
       } else if (typeof response.data.roles === 'string') {
-        // Si roles est une string, la convertir en tableau
         rolesArray = [response.data.roles];
       }
 
@@ -88,7 +81,6 @@ class AuthService {
     return user !== null;
   }
 
-  // ✅ NOUVELLE MÉTHODE : Rafraîchir les données de l'utilisateur
   async refreshUser(): Promise<void> {
     try {
       const response = await api.get('/users/me');
@@ -107,6 +99,51 @@ class AuthService {
     } catch (error) {
       console.error('Erreur lors du rafraîchissement de l\'utilisateur:', error);
     }
+  }
+
+  // ============================================================
+  // ✅ NOUVELLES MÉTHODES AJOUTÉES POUR "MOT DE PASSE OUBLIÉ"
+  // ============================================================
+
+  /**
+   * Demande l'envoi d'un code de vérification pour réinitialiser le mot de passe
+   * @param email L'adresse email de l'utilisateur
+   */
+  async forgotPassword(email: string): Promise<{ message: string }> {
+    const response = await axios.post(`${API_URL}/forgot-password`, { email });
+    return response.data;
+  }
+
+  /**
+   * Vérifie si le code de réinitialisation est valide
+   * @param email L'adresse email de l'utilisateur
+   * @param code Le code à 6 chiffres reçu
+   */
+  async verifyCode(email: string, code: string): Promise<{ success: boolean }> {
+    const response = await axios.post(`${API_URL}/verify-code`, { email, code });
+    return response.data;
+  }
+
+  /**
+   * Réinitialise le mot de passe avec le code validé
+   * @param email L'adresse email de l'utilisateur
+   * @param code Le code à 6 chiffres
+   * @param newPassword Le nouveau mot de passe
+   * @param confirmPassword La confirmation du mot de passe
+   */
+  async resetPassword(
+      email: string,
+      code: string,
+      newPassword: string,
+      confirmPassword: string
+  ): Promise<{ message: string }> {
+    const response = await axios.post(`${API_URL}/reset-password`, {
+      email,
+      code,
+      newPassword,
+      confirmPassword
+    });
+    return response.data;
   }
 }
 

@@ -8,7 +8,7 @@ import com.app.document.dto.ApiResponse;
 import com.app.document.dto.PermissionDTO;
 import com.app.document.model.Permission;
 import com.app.document.service.PermissionService;
-import jakarta.validation.Valid;
+import javax.validation.Valid;
 import java.util.List;
 import java.util.Map;
 

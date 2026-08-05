@@ -32,9 +32,11 @@ public class UserService {
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuditService auditService;
+    private final MenuService menuService; // 🔥 Injection de MenuService
 
     public User createUser(UserCreateDTO userDTO, User createdBy) {
         log.info("Création d'un nouvel utilisateur: {}", userDTO.getUsername());
+        log.info("📥 menuIds reçus dans createUser: {}", userDTO.getMenuIds());
 
         if (userRepository.existsByUsername(userDTO.getUsername())) {
             throw new BusinessException("Le nom d'utilisateur '" + userDTO.getUsername() + "' est déjà utilisé");
@@ -75,6 +77,15 @@ public class UserService {
         }
 
         User saved = userRepository.save(user);
+
+        // 🔥 SAUVEGARDE DES MENUS
+        if (userDTO.getMenuIds() != null && !userDTO.getMenuIds().isEmpty()) {
+            log.info("📥 Assignation des menus à l'utilisateur {}: {}", saved.getId(), userDTO.getMenuIds());
+            menuService.assignMenusToUser(saved.getId(), userDTO.getMenuIds());
+        } else {
+            log.info("⚠️ Aucun menu reçu pour l'utilisateur {}", saved.getId());
+        }
+
         auditService.enregistrerAction(createdBy, "CREATION_UTILISATEUR", null,
                 "Utilisateur créé: " + user.getUsername());
 
@@ -83,11 +94,12 @@ public class UserService {
 
     public User updateUser(Long id, UserUpdateDTO userDTO, User updatedBy) {
         log.info("Mise à jour de l'utilisateur: {}", id);
+        log.info("📥 menuIds reçus dans updateUser: {}", userDTO.getMenuIds());
 
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé"));
 
-        // 🔥 Vérifier si le username existe déjà (sauf pour l'utilisateur lui-même)
+        // Vérifier si le username existe déjà (sauf pour l'utilisateur lui-même)
         if (userDTO.getUsername() != null && !userDTO.getUsername().equals(user.getUsername())) {
             if (userRepository.existsByUsername(userDTO.getUsername())) {
                 throw new BusinessException("Le nom d'utilisateur '" + userDTO.getUsername() + "' est déjà utilisé par un autre utilisateur");
@@ -95,7 +107,7 @@ public class UserService {
             user.setUsername(userDTO.getUsername());
         }
 
-        // 🔥 Vérifier si l'email existe déjà (sauf pour l'utilisateur lui-même)
+        // Vérifier si l'email existe déjà (sauf pour l'utilisateur lui-même)
         if (userDTO.getEmail() != null && !userDTO.getEmail().equals(user.getEmail())) {
             if (userRepository.existsByEmail(userDTO.getEmail())) {
                 throw new BusinessException("L'email '" + userDTO.getEmail() + "' est déjà utilisé par un autre utilisateur");
@@ -143,6 +155,11 @@ public class UserService {
         }
 
         User saved = userRepository.save(user);
+
+        // 🔥 SAUVEGARDE DES MENUS (toujours, même si la liste est vide)
+        log.info("📥 Mise à jour des menus pour l'utilisateur {}: {}", saved.getId(), userDTO.getMenuIds());
+        menuService.assignMenusToUser(saved.getId(), userDTO.getMenuIds() != null ? userDTO.getMenuIds() : new ArrayList<>());
+
         auditService.enregistrerAction(updatedBy, "MODIFICATION_UTILISATEUR", null,
                 "Utilisateur modifié: " + user.getUsername());
 

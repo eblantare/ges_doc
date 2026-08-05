@@ -54,9 +54,15 @@ export const documentService = {
         return response.data.data;
     },
 
+    // 🔥 CORRECTION ICI : URL changée vers /documents/ordres-mission
     async createDocument(document: FormData): Promise<Document> {
-        console.log('📤 createDocument');
-        const response = await api.post<ApiResponse<Document>>('/documents/creer', document);
+        console.log('📤 createDocument (Ordre de mission)');
+        // Important : on envoie vers le nouvel endpoint qui gère le MultipartFile
+        const response = await api.post<ApiResponse<Document>>('/documents/ordres-mission', document, {
+            headers: {
+                'Content-Type': 'multipart/form-data',
+            },
+        });
         console.log('✅ Document créé:', response.data.data);
         return response.data.data;
     },

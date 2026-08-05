@@ -1,7 +1,9 @@
 package com.app.document.dto;
 
 import lombok.Data;
-import jakarta.validation.constraints.*;
+import javax.validation.constraints.*;
+
+import java.util.List;
 import java.util.Set;
 
 @Data
@@ -25,4 +27,5 @@ public class UserUpdateDTO {
     private Long superieurId;
     private Set<String> roles;
     private boolean actif = true;  // ✅ boolean avec valeur par défaut
+    private List<String> menuIds;
 }

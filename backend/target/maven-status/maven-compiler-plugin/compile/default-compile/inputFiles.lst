@@ -1,6 +1,9 @@
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\AuditService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\RoleWithUserCountDTO.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\repository\TdrRepository.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\Tdr.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\DocumentEtat.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\FileController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\DocumentHistorique.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\WorkflowActionController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\repository\MenuRepository.java
@@ -16,6 +19,7 @@ C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\d
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\exception\GlobalExceptionHandler.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\UserMenu.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\WorkflowActionService.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\DocumentPreviewController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\repository\UserRepository.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\PdfService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\util\SecurityUtils.java
@@ -31,6 +35,7 @@ C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\d
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\config\SecurityConfig.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\PermissionDTO.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\repository\CongeRepository.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\DocumentConversionService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\DocumentController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\DocumentService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\ApiResponse.java
@@ -38,6 +43,7 @@ C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\d
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\RoleController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\Document.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\UserService.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\DocumentConversionController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\model\RegisterRequest.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\MenuService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\exception\ResourceNotFoundException.java
@@ -56,6 +62,7 @@ C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\d
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\LoginRequest.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\UserDTO.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\PermissionService.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\service\TdrService.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\config\JpaAuditingConfig.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\config\FileStorageConfig.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\CongeController.java
@@ -66,3 +73,4 @@ C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\d
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\dto\CongeDTO.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\FileUploadController.java
 C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\repository\AuditLogRepository.java
+C:\Users\DELL\Documents\projets\java\gestion-doc\backend\src\main\java\com\app\document\controller\TdrController.java

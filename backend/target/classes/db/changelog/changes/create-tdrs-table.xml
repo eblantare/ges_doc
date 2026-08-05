@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+        xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.8.xsd">
+
+    <changeSet id="create-tdrs-table" author="dev">
+        <createTable tableName="tdrs">
+            <column name="id" type="BIGSERIAL">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="numero" type="VARCHAR(50)">
+                <constraints nullable="false" unique="true"/>
+            </column>
+            <column name="titre" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="description" type="TEXT"/>
+            <column name="responsable" type="VARCHAR(255)"/>
+            <column name="statut" type="VARCHAR(20)" defaultValue="BROUILLON">
+                <constraints checkConstraint="statut IN ('BROUILLON', 'EN_COURS', 'VALIDE', 'CLOTURE')"/>
+            </column>
+            <column name="signature" type="TEXT"/>
+            <column name="cachet" type="TEXT"/>
+            <column name="document_url" type="VARCHAR(500)"/>
+            <column name="signature_x" type="FLOAT"/>
+            <column name="signature_y" type="FLOAT"/>
+            <column name="signature_width" type="FLOAT"/>
+            <column name="signature_height" type="FLOAT"/>
+            <column name="created_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="updated_at" type="TIMESTAMP" defaultValueComputed="CURRENT_TIMESTAMP"/>
+            <column name="createur_id" type="BIGINT"/>
+            <column name="nom_createur" type="VARCHAR(255)"/>
+        </createTable>
+
+        <createIndex indexName="idx_tdrs_numero" tableName="tdrs">
+            <column name="numero"/>
+        </createIndex>
+
+        <createIndex indexName="idx_tdrs_date" tableName="tdrs">
+            <column name="date"/>
+        </createIndex>
+
+        <createIndex indexName="idx_tdrs_statut" tableName="tdrs">
+            <column name="statut"/>
+        </createIndex>
+
+        <createIndex indexName="idx_tdrs_responsable" tableName="tdrs">
+            <column name="responsable"/>
+        </createIndex>
+
+        <createIndex indexName="idx_tdrs_titre" tableName="tdrs">
+            <column name="titre"/>
+        </createIndex>
+
+        <createIndex indexName="idx_tdrs_createur" tableName="tdrs">
+            <column name="createur_id"/>
+        </createIndex>
+    </changeSet>
+
+    <!-- 🔥 La contrainte d'origine (changeSet ci-dessus) ne listait pas SIGNE ni CLOTURE
+         correctement pour l'enum Tdr.StatutTdr côté Java (BROUILLON, EN_COURS, VALIDE, SIGNE,
+         CLOTURE). Comme le changeSet d'origine est déjà exécuté, on ne peut pas le modifier
+         (Liquibase refuserait à cause du checksum) : on corrige la contrainte via un nouveau
+         changeSet qui la supprime puis la recrée avec la liste complète et correcte. -->
+    <changeSet id="fix-tdrs-statut-constraint-add-signe" author="dev">
+        <comment>Corrige chk_statut_tdr pour inclure SIGNE (manquant depuis la création initiale)</comment>
+        <sql>
+            ALTER TABLE tdrs DROP CONSTRAINT IF EXISTS tdrs_statut_check;
+            ALTER TABLE tdrs DROP CONSTRAINT IF EXISTS chk_statut_tdr;
+            ALTER TABLE tdrs ADD CONSTRAINT chk_statut_tdr
+                CHECK (statut IN ('BROUILLON', 'EN_COURS', 'VALIDE', 'SIGNE', 'CLOTURE'));
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE tdrs DROP CONSTRAINT IF EXISTS chk_statut_tdr;
+                ALTER TABLE tdrs ADD CONSTRAINT chk_statut_tdr
+                CHECK (statut IN ('BROUILLON', 'EN_COURS', 'VALIDE', 'CLOTURE'));
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

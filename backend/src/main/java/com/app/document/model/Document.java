@@ -41,6 +41,10 @@ public class Document {
     private String cheminFichierOriginal;
     private String cheminPdf;
     private String cheminScan;
+
+    // 🔥 NOUVEAU CHAMP AJOUTÉ ICI
+    private String nomFichier;
+
     private String typeFichier;
     private Long tailleFichier;
 

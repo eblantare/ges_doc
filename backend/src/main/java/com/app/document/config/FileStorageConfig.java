@@ -1,60 +1,42 @@
+// backend/src/main/java/com/app/document/config/FileStorageConfig.java
+
 package com.app.document.config;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+
 import javax.annotation.PostConstruct;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 @Configuration
 public class FileStorageConfig implements WebMvcConfigurer {
-    
-    @Value("${file.upload-dir:./uploads/documents}")
-    private String uploadDir;
-    
-    @Value("${file.pdf-dir:./uploads/pdfs}")
-    private String pdfDir;
-    
+
+    // 🔥 Le même chemin que dans TdrService
+    private static final String TDR_UPLOAD_DIR = "uploads/documents/tdrs";
+
     @PostConstruct
     public void init() {
         try {
-            // Créer les dossiers d'upload
-            Path uploadPath = Paths.get(uploadDir);
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
-                System.out.println("✅ Dossier d'upload créé: " + uploadDir);
+            Path tdrPath = Paths.get(TDR_UPLOAD_DIR);
+            if (!Files.exists(tdrPath)) {
+                Files.createDirectories(tdrPath);
+                System.out.println("✅ Dossier TDR créé: " + TDR_UPLOAD_DIR);
             }
-            
-            // Créer les dossiers PDF
-            Path pdfPath = Paths.get(pdfDir);
-            if (!Files.exists(pdfPath)) {
-                Files.createDirectories(pdfPath);
-                System.out.println("✅ Dossier PDF créé: " + pdfDir);
-            }
-            
+            System.out.println("📁 Chemin absolu du dossier TDR: " + tdrPath.toAbsolutePath());
         } catch (Exception e) {
             System.err.println("❌ Erreur lors de la création des dossiers: " + e.getMessage());
         }
     }
-    
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
-        // Exposer les dossiers d'upload pour accès web
+        // 🔥 Exposer le dossier pour accès direct via /uploads/**
         registry.addResourceHandler("/uploads/**")
-            .addResourceLocations("file:" + uploadDir + "/", "file:" + pdfDir + "/");
-    }
-    
-    /**
-     * Vérifier et créer un dossier s'il n'existe pas
-     */
-    private void ensureDirectoryExists(String path) {
-        File directory = new File(path);
-        if (!directory.exists()) {
-            directory.mkdirs();
-        }
+                .addResourceLocations("file:" + TDR_UPLOAD_DIR + "/");
+
+        System.out.println("✅ Resource handlers configurés pour les uploads");
     }
 }

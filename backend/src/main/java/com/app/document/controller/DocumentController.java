@@ -1,5 +1,6 @@
 package com.app.document.controller;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
@@ -17,7 +18,8 @@ import com.app.document.dto.ApprovalRequest;
 import com.app.document.dto.DocumentDTO;
 import com.app.document.service.DocumentService;
 import com.app.document.service.FileStorageService;
-import jakarta.validation.Valid;
+
+import javax.validation.Valid;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +40,59 @@ public class DocumentController {
 
         Document document = documentService.creerDocument(documentDTO, userDetails.getUsername());
         return ResponseEntity.ok(ApiResponse.success(document, "Document créé avec succès"));
+    }
+
+    // ==================== NOUVEAU : Endpoint pour Ordre de Mission ====================
+    @PostMapping("/ordres-mission")
+    public ResponseEntity<ApiResponse<Document>> creerOrdreMission(
+            @RequestParam("data") String dataJson,
+            @RequestParam(value = "file", required = false) MultipartFile file,
+            @AuthenticationPrincipal UserDetails userDetails) {
+
+        try {
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, Object> missionData = mapper.readValue(dataJson, Map.class);
+
+            // Construction du DTO
+            DocumentDTO dto = new DocumentDTO();
+            dto.setCategorie("ORDRE_MISSION");
+
+            // Titre extrait du JSON ou construit par défaut
+            String titre = (String) missionData.getOrDefault("reference", "");
+            if (titre == null || titre.isBlank()) {
+                titre = "Ordre de mission - " + missionData.getOrDefault("lieuDestination", "Mission");
+            }
+            dto.setTitre(titre);
+            dto.setEtat("BROUILLON");
+
+            // 1️⃣ Création du document en base (On obtient un objet Document)
+            Document document = documentService.creerDocument(dto, userDetails.getUsername());
+
+            // Stockage des métadonnées spécifiques à l'ordre de mission
+            // document.setMetadata(dataJson);
+
+            // 2️⃣ Upload du fichier s'il est présent
+            if (file != null && !file.isEmpty()) {
+                // NOTE : Le storeFile retourne un String (le nom du fichier stocké sur le serveur)
+                String storedFileName = fileStorageService.storeFile(file);
+
+                // 3️⃣ On met à jour le champ 'nomFichier' de notre document avec ce nom
+                document.setNomFichier(storedFileName);
+
+                // 4️⃣ On sauvegarde la mise à jour du document en base (Nom du fichier)
+                document = documentService.updateDocumentFileName(document.getId(), storedFileName);
+
+                // Si vous n'avez pas de méthode updateDocumentFileName, vous pouvez utiliser :
+                // document = documentService.updateDocument(document.getId(), dto, userDetails.getUsername());
+            }
+
+            return ResponseEntity.ok(ApiResponse.success(document, "Ordre de mission créé avec succès"));
+
+        } catch (Exception e) {
+            e.printStackTrace();
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("Erreur lors de la création de l'ordre de mission : " + e.getMessage(), 400));
+        }
     }
 
     @GetMapping("/{id}")
@@ -265,22 +320,23 @@ public class DocumentController {
 
     @GetMapping("/recherche")
     public ResponseEntity<ApiResponse<List<Document>>> rechercherDocuments(
-            @RequestParam(required = false) String titre,
+            @RequestParam(required = false) String query,
             @RequestParam(required = false) String categorie,
-            @RequestParam(required = false) String etat,
+            @RequestParam(required = false) String statut,
             @RequestParam(required = false, defaultValue = "false") Boolean all,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        System.out.println("🔍 DocumentController.rechercherDocuments - query: " + query);
+        System.out.println("🔍 DocumentController.rechercherDocuments - categorie: " + categorie);
+        System.out.println("🔍 DocumentController.rechercherDocuments - statut: " + statut);
         System.out.println("🔍 DocumentController.rechercherDocuments - all: " + all);
-        System.out.println("🔍 DocumentController.rechercherDocuments - user: " + (userDetails != null ? userDetails.getUsername() : "null"));
 
         String username = userDetails != null ? userDetails.getUsername() : null;
 
         // Si le paramètre "all" est true, récupérer TOUS les documents
         if (all != null && all) {
             System.out.println("🔍 Récupération de TOUS les documents (paramètre all=true)");
-            List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, null);
-            System.out.println("🔍 Documents trouvés: " + (documents != null ? documents.size() : 0));
+            List<Document> documents = documentService.rechercherDocuments(query, categorie, statut, null);
             return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
         }
 
@@ -291,22 +347,21 @@ public class DocumentController {
                         String role = a.getAuthority().toUpperCase();
                         return role.equals("ROLE_COORDINATEUR") ||
                                 role.equals("COORDINATEUR") ||
-                                role.equals("COORDONATEUR") ||    // ⚠️ AJOUTÉ
-                                role.equals("COORDONNATEUR") ||   // ⚠️ AJOUTÉ
+                                role.equals("COORDONATEUR") ||
+                                role.equals("COORDONNATEUR") ||
                                 role.equals("COORD");
                     });
 
             if (isCoordinateur) {
                 System.out.println("🔍 Coordinateur détecté - Récupération de TOUS les documents");
-                List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, null);
-                System.out.println("🔍 Documents trouvés: " + (documents != null ? documents.size() : 0));
+                List<Document> documents = documentService.rechercherDocuments(query, categorie, statut, null);
                 return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
             }
         }
 
         // Sinon, récupérer en fonction de l'utilisateur
-        List<Document> documents = documentService.rechercherDocuments(titre, categorie, etat, username);
-        System.out.println("🔍 Documents trouvés pour " + username + ": " + (documents != null ? documents.size() : 0));
+        List<Document> documents = documentService.rechercherDocuments(query, categorie, statut, username);
+        System.out.println("🔍 Documents trouvés: " + (documents != null ? documents.size() : 0));
 
         return ResponseEntity.ok(ApiResponse.success(documents, "Recherche effectuée avec succès"));
     }

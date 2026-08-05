@@ -27,6 +27,9 @@ import DemandePermissionPage from './pages/permissions/DemandePermissionPage';
 import DemandeCongePage from '@pages/conges/DemandeCongePage';
 import DetailCongePage from '@pages/conges/DetailCongePage';
 
+// 🔥 Importer le nouveau formulaire Ordre de mission
+import OrdreMissionForm from './pages/OrdresMission/OrdreMissionForm';
+
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
     const isAuth = authService.isAuthenticated();
     console.log('PrivateRoute - isAuthenticated:', isAuth);
@@ -190,6 +193,18 @@ function App() {
                 <Route path="/documents/lettres-invitation" element={
                     <PrivateRoute>
                         <LettresInvitationPage />
+                    </PrivateRoute>
+                } />
+
+                {/* 🔥 ROUTES ORDRES DE MISSION AJOUTÉES */}
+                <Route path="/ordres-mission/nouveau" element={
+                    <PrivateRoute>
+                        <OrdreMissionForm />
+                    </PrivateRoute>
+                } />
+                <Route path="/ordres-mission/modifier/:id" element={
+                    <PrivateRoute>
+                        <OrdreMissionForm />
                     </PrivateRoute>
                 } />
 

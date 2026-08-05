@@ -20,7 +20,7 @@ import com.app.document.repository.UserRepository;
 import com.app.document.service.UserService;
 import com.app.document.service.RoleService;
 import com.app.document.exception.ResourceNotFoundException;
-import jakarta.validation.Valid;
+import javax.validation.Valid;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -101,6 +101,8 @@ public class UserController {
             @Valid @RequestBody UserCreateDTO userDTO,
             @AuthenticationPrincipal UserDetails userDetails) {
 
+        log.info("📥 Création utilisateur - menuIds reçus: {}", userDTO.getMenuIds());
+
         if (userDetails == null) {
             return ResponseEntity.status(401).body(ApiResponse.error("Non authentifié", 401));
         }
@@ -114,6 +116,7 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(response, "Utilisateur créé avec succès"));
     }
 
+    // Dans la méthode updateUser
     @PutMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<ApiResponse<UserDTO>> updateUser(
@@ -121,7 +124,7 @@ public class UserController {
             @Valid @RequestBody UserUpdateDTO userDTO,
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        log.info("🟡 Mise à jour utilisateur {} avec les données: {}", id, userDTO);
+        log.info("🟡 Mise à jour utilisateur {} - menuIds reçus: {}", id, userDTO.getMenuIds());
 
         if (userDetails == null) {
             return ResponseEntity.status(401).body(ApiResponse.error("Non authentifié", 401));
