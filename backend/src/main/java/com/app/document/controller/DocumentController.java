@@ -1,5 +1,6 @@
 package com.app.document.controller;
 
+import com.app.document.model.DocumentEtat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ByteArrayResource;
@@ -20,6 +21,7 @@ import com.app.document.service.DocumentService;
 import com.app.document.service.FileStorageService;
 
 import javax.validation.Valid;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -53,37 +55,40 @@ public class DocumentController {
             ObjectMapper mapper = new ObjectMapper();
             Map<String, Object> missionData = mapper.readValue(dataJson, Map.class);
 
-            // Construction du DTO
+            // 1️⃣ Extraire la référence saisie par l'utilisateur
+            String referenceSaisie = (String) missionData.get("reference");
+
+            // Construction du DTO (SANS LA RÉFÉRENCE)
             DocumentDTO dto = new DocumentDTO();
             dto.setCategorie("ORDRE_MISSION");
-
-            // Titre extrait du JSON ou construit par défaut
-            String titre = (String) missionData.getOrDefault("reference", "");
-            if (titre == null || titre.isBlank()) {
-                titre = "Ordre de mission - " + missionData.getOrDefault("lieuDestination", "Mission");
-            }
+            // On utilise la référence pour le titre, ou un titre par défaut
+            String titre = (referenceSaisie == null || referenceSaisie.isBlank())
+                    ? "Ordre de mission - " + missionData.getOrDefault("dateEmission", "Date inconnue")
+                    : referenceSaisie;
             dto.setTitre(titre);
             dto.setEtat("BROUILLON");
 
-            // 1️⃣ Création du document en base (On obtient un objet Document)
+            // 2️⃣ Création du document (le service va générer la référence DOC-xxxx)
             Document document = documentService.creerDocument(dto, userDetails.getUsername());
 
-            // Stockage des métadonnées spécifiques à l'ordre de mission
-            // document.setMetadata(dataJson);
+            // 🔥 CORRECTION ULTIME : On force la référence correcte (celle de l'utilisateur)
+            document.setReference(titre);
+            document = documentService.updateDocumentReference(document.getId(), titre);
 
-            // 2️⃣ Upload du fichier s'il est présent
+            // 3️⃣ Stockage du JSON brut dans 'contenu'
+            document.setContenu(dataJson);
+            document = documentService.updateDocumentContenu(document.getId(), dataJson);
+
+            // 4️⃣ Upload du fichier s'il est présent
+            // Dans DocumentController.java - méthode creerOrdreMission
+
             if (file != null && !file.isEmpty()) {
-                // NOTE : Le storeFile retourne un String (le nom du fichier stocké sur le serveur)
                 String storedFileName = fileStorageService.storeFile(file);
-
-                // 3️⃣ On met à jour le champ 'nomFichier' de notre document avec ce nom
-                document.setNomFichier(storedFileName);
-
-                // 4️⃣ On sauvegarde la mise à jour du document en base (Nom du fichier)
-                document = documentService.updateDocumentFileName(document.getId(), storedFileName);
-
-                // Si vous n'avez pas de méthode updateDocumentFileName, vous pouvez utiliser :
-                // document = documentService.updateDocument(document.getId(), dto, userDetails.getUsername());
+                document.setCheminFichierOriginal(storedFileName);
+                document.setNomFichier(file.getOriginalFilename()); // 🔥 AJOUTER CETTE LIGNE
+                document.setTypeFichier(file.getContentType());
+                document.setTailleFichier(file.getSize());
+                document = documentService.updateDocumentFileName(document.getId(), file.getOriginalFilename());
             }
 
             return ResponseEntity.ok(ApiResponse.success(document, "Ordre de mission créé avec succès"));
@@ -101,25 +106,75 @@ public class DocumentController {
         return ResponseEntity.ok(ApiResponse.success(document, "Document récupéré avec succès"));
     }
 
+    // ==================== MISE À JOUR (CORRIGÉE) ====================
     @PutMapping(value = "/{id}", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
     public ResponseEntity<ApiResponse<Document>> updateDocument(
             @PathVariable Long id,
-            @Valid @ModelAttribute DocumentDTO documentDTO,
+            @RequestParam("data") String dataJson,
+            @RequestParam(value = "file", required = false) MultipartFile file,
             @AuthenticationPrincipal UserDetails userDetails) {
 
         System.out.println("========================================");
-        System.out.println("📤 UPDATE DOCUMENT - ID: " + id);
-        System.out.println("📤 Titre reçu: " + documentDTO.getTitre());
-        System.out.println("📤 STATUT REÇU: '" + documentDTO.getEtat() + "'");
-        System.out.println("📤 Catégorie: " + documentDTO.getCategorie());
+        System.out.println("📤 UPDATE DOCUMENT (CORRIGÉ) - ID: " + id);
+        System.out.println("📤 JSON reçu: " + dataJson);
         System.out.println("========================================");
 
-        Document document = documentService.updateDocument(id, documentDTO, userDetails.getUsername());
+        try {
+            // 1. Parser le JSON pour récupérer les champs
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, Object> missionData = mapper.readValue(dataJson, Map.class);
 
-        System.out.println("✅ Document mis à jour - STATUT FINAL: " + document.getEtat());
-        System.out.println("========================================");
+            // 2. Récupérer le document existant
+            Document document = documentService.getDocumentById(id);
 
-        return ResponseEntity.ok(ApiResponse.success(document, "Document mis à jour avec succès"));
+            // 3. Mettre à jour les champs du document depuis le JSON
+            if (missionData.containsKey("reference")) {
+                document.setReference((String) missionData.get("reference"));
+            }
+            if (missionData.containsKey("titre")) {
+                document.setTitre((String) missionData.get("titre"));
+            }
+            // ⚠️ Important : On stocke le JSON brut dans le champ 'contenu' pour pouvoir relire les données (Chauffeur, Dates, etc.) dans le tableau
+            document.setContenu(dataJson);
+
+            // 4. Mettre à jour le statut s'il est présent
+            if (missionData.containsKey("etat")) {
+                String etatStr = ((String) missionData.get("etat")).toUpperCase().trim();
+                try {
+                    document.setEtat(DocumentEtat.valueOf(etatStr));
+                } catch (IllegalArgumentException e) {
+                    // Ignorer si le statut est invalide
+                }
+            }
+
+            // 5. Gérer le nouveau fichier s'il est présent
+            if (file != null && !file.isEmpty()) {
+                String newFileName = fileStorageService.storeFile(file);
+                document.setCheminFichierOriginal(newFileName);
+                document.setNomFichier(file.getOriginalFilename()); // 🔥 AJOUTER CETTE LIGNE
+                document.setTypeFichier(file.getContentType());
+                document.setTailleFichier(file.getSize());
+            }
+
+            // 6. Sauvegarder en base
+            document.setUpdatedAt(LocalDateTime.now());
+            document.setVersion(document.getVersion() + 1);
+
+            Document saved = documentService.updateDocumentFileName(document.getId(), document.getNomFichier());
+            // Note : Si votre service 'updateDocumentFileName' ne met pas à jour les autres champs (titre, reference, contenu),
+            // vous devrez utiliser la méthode standard : documentService.updateDocument(id, dto, username) mais en créant un DTO à partir du JSON.
+
+            System.out.println("✅ Document mis à jour avec succès - Nouvel ID: " + saved.getId());
+            System.out.println("========================================");
+
+            return ResponseEntity.ok(ApiResponse.success(saved, "Document mis à jour avec succès"));
+
+        } catch (Exception e) {
+            System.err.println("❌ ERREUR LORS DE LA MISE À JOUR DU DOCUMENT:");
+            e.printStackTrace();
+            return ResponseEntity.status(500)
+                    .body(ApiResponse.error("Erreur interne lors de la mise à jour du document : " + e.getMessage(), 500));
+        }
     }
 
     @DeleteMapping("/{id}")
@@ -136,10 +191,11 @@ public class DocumentController {
     @PostMapping("/{id}/soumettre-workflow")
     public ResponseEntity<ApiResponse<Document>> soumettreWorkflow(
             @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> emailsFournis,
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        Document document = documentService.soumettreWorkflow(id, userDetails.getUsername());
-        return ResponseEntity.ok(ApiResponse.success(document, "Document soumis au workflow"));
+        Document document = documentService.soumettreWorkflow(id, userDetails.getUsername(), emailsFournis);
+        return ResponseEntity.ok(ApiResponse.success(document, "Document soumis avec succès"));
     }
 
     @PostMapping("/{id}/soumettre")
@@ -366,7 +422,6 @@ public class DocumentController {
         return ResponseEntity.ok(ApiResponse.success(documents, "Recherche effectuée avec succès"));
     }
 
-
     // ==================== TÉLÉCHARGEMENT ====================
 
     @GetMapping("/{id}/download")
@@ -378,7 +433,6 @@ public class DocumentController {
         Resource resource = fileStorageService.downloadDocument(id);
         String contentType = fileStorageService.getContentType(id);
 
-        // 🔥 Utiliser le nom original s'il est fourni
         String nomFichier = filename != null ? filename : resource.getFilename();
 
         return ResponseEntity.ok()

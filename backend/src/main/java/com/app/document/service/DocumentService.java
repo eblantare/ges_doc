@@ -1,10 +1,14 @@
 package com.app.document.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+
 import com.app.document.model.*;
 import com.app.document.dto.DocumentDTO;
 import com.app.document.repository.DocumentRepository;
@@ -12,9 +16,14 @@ import com.app.document.repository.UserRepository;
 import com.app.document.exception.ResourceNotFoundException;
 import com.app.document.exception.BusinessException;
 
+import javax.mail.internet.MimeMessage;
+import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +40,7 @@ public class DocumentService {
     private final FileStorageService fileStorageService;
     private final AuditService auditService;
     private final WorkflowService workflowService;
+    private final JavaMailSender mailSender;
 
     /**
      * Création d'un nouveau document
@@ -57,6 +67,8 @@ public class DocumentService {
             document.setCheminFichierOriginal(chemin);
             document.setTypeFichier(documentDTO.getFichier().getContentType());
             document.setTailleFichier(documentDTO.getFichier().getSize());
+            log.info("📁 Fichier sauvegardé - Chemin: {}", chemin);
+            log.info("📁 Fichier existe? {}", new File(chemin).exists());
         }
 
         Document saved = documentRepository.save(document);
@@ -86,51 +98,23 @@ public class DocumentService {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé avec l'id: " + id));
 
-        System.out.println("========================================");
-        System.out.println("📤 updateDocument - ID: " + id);
-        System.out.println("📤 Statut reçu du frontend: '" + documentDTO.getEtat() + "'");
-        System.out.println("📤 Statut actuel du document: " + document.getEtat());
-        System.out.println("========================================");
+        if (documentDTO.getTitre() != null) document.setTitre(documentDTO.getTitre());
+        if (documentDTO.getDescription() != null) document.setDescription(documentDTO.getDescription());
+        if (documentDTO.getContenu() != null) document.setContenu(documentDTO.getContenu());
+        if (documentDTO.getCategorie() != null) document.setCategorie(documentDTO.getCategorie());
+        if (documentDTO.getMotCle() != null) document.setMotCle(documentDTO.getMotCle());
+        if (documentDTO.getReference() != null) document.setReference(documentDTO.getReference());
 
-        // Mettre à jour les champs
-        if (documentDTO.getTitre() != null) {
-            document.setTitre(documentDTO.getTitre());
-        }
-        if (documentDTO.getDescription() != null) {
-            document.setDescription(documentDTO.getDescription());
-        }
-        if (documentDTO.getContenu() != null) {
-            document.setContenu(documentDTO.getContenu());
-        }
-        if (documentDTO.getCategorie() != null) {
-            document.setCategorie(documentDTO.getCategorie());
-        }
-        if (documentDTO.getMotCle() != null) {
-            document.setMotCle(documentDTO.getMotCle());
-        }
-        if (documentDTO.getReference() != null) {
-            document.setReference(documentDTO.getReference());
-        }
-
-        // 🔥 MISE À JOUR DU STATUT - CRITIQUE
         if (documentDTO.getEtat() != null && !documentDTO.getEtat().isEmpty()) {
             try {
                 String etatStr = documentDTO.getEtat().toUpperCase().trim();
-                System.out.println("📊 Conversion du statut: '" + documentDTO.getEtat() + "' -> '" + etatStr + "'");
-
-                // 🔥 Vérifier que le statut existe dans l'énumération
                 DocumentEtat etat = DocumentEtat.valueOf(etatStr);
                 document.setEtat(etat);
-                System.out.println("✅ Statut mis à jour : " + etat);
             } catch (IllegalArgumentException e) {
-                System.err.println("⚠️ Statut invalide: " + documentDTO.getEtat() + " - Erreur: " + e.getMessage());
-                // Ne pas bloquer la mise à jour si le statut est invalide
+                // Ignorer
             }
-        } else {
-            System.out.println("⚠️ Aucun statut reçu dans la requête");
         }
 
-        // Gestion du fichier
         if (documentDTO.getFichier() != null && !documentDTO.getFichier().isEmpty()) {
             String cheminFichier = fileStorageService.storeFile(documentDTO.getFichier());
             document.setCheminFichierOriginal(cheminFichier);
@@ -140,9 +124,6 @@ public class DocumentService {
         document.setVersion(document.getVersion() + 1);
 
         Document saved = documentRepository.save(document);
-        System.out.println("✅ Document mis à jour - NOUVEAU STATUT: " + saved.getEtat());
-        System.out.println("========================================");
-
         return saved;
     }
 
@@ -165,11 +146,10 @@ public class DocumentService {
                 "Document supprimé: " + document.getTitre());
     }
 
-    /**
-     * Soumettre un document au workflow
-     */
+// Remplacez toute la méthode soumettreWorkflow par celle-ci :
+
     @Transactional
-    public Document soumettreWorkflow(Long documentId, String username) {
+    public Document soumettreWorkflow(Long documentId, String username, Map<String, String> emailsFournis) {
         Document document = documentRepository.findById(documentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé"));
 
@@ -180,14 +160,281 @@ public class DocumentService {
         User createur = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé"));
 
+        // 1️⃣ Récupération des données du JSON
+        String contenuJson = document.getContenu();
+        String chauffeurNom = null;
+        String chauffeurPrenom = null;
+        List<String> responsablesList = new ArrayList<>();
+        String motif = ""; // 🔥 Motif récupéré du JSON
+
+        try {
+            if (contenuJson != null && !contenuJson.isEmpty()) {
+                ObjectMapper mapper = new ObjectMapper();
+                Map<String, Object> data = mapper.readValue(contenuJson, Map.class);
+
+                if (data.containsKey("chauffeurNom")) chauffeurNom = (String) data.get("chauffeurNom");
+                if (data.containsKey("chauffeurPrenom")) chauffeurPrenom = (String) data.get("chauffeurPrenom");
+
+                // 🔥 Récupérer le motif
+                if (data.containsKey("motif")) {
+                    motif = (String) data.get("motif");
+                }
+
+                if (data.containsKey("responsables")) {
+                    Object responsablesObj = data.get("responsables");
+                    if (responsablesObj instanceof List) {
+                        List<String> rawResponsables = (List<String>) responsablesObj;
+                        for (String responsable : rawResponsables) {
+                            if (responsable != null && !responsable.trim().isEmpty()) {
+                                responsablesList.add(responsable.trim());
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("Erreur lors de l'extraction des données du JSON", e);
+            throw new BusinessException("Données de la mission invalides");
+        }
+
+        if (chauffeurNom == null || chauffeurPrenom == null) {
+            throw new BusinessException("Informations du chauffeur manquantes dans le document.");
+        }
+
+        // 2️⃣ RECHERCHE DES EMAILS - TOUS LES DESTINATAIRES
+        Map<String, String> allEmails = new HashMap<>();
+        Map<String, String> emailsManquants = new HashMap<>();
+
+        // --- CHAUFFEUR ---
+        String emailChauffeur = null;
+        User chauffeur = null;
+
+        log.info("🔍 Recherche chauffeur - NOM: {}, Prénom: {}", chauffeurNom, chauffeurPrenom);
+
+        chauffeur = userRepository.findByNomAndPrenom(chauffeurNom, chauffeurPrenom).orElse(null);
+
+        if (chauffeur == null) {
+            List<User> usersByNom = userRepository.findByNom(chauffeurNom);
+            if (!usersByNom.isEmpty()) {
+                for (User u : usersByNom) {
+                    if (u.getPrenom() != null && u.getPrenom().equalsIgnoreCase(chauffeurPrenom)) {
+                        chauffeur = u;
+                        break;
+                    }
+                }
+                if (chauffeur == null) {
+                    chauffeur = usersByNom.get(0);
+                    log.warn("⚠️ Chauffeur trouvé par nom uniquement: {}", chauffeur.getUsername());
+                }
+            }
+        }
+
+        if (chauffeur != null) {
+            emailChauffeur = chauffeur.getEmail();
+            log.info("✅ Email du chauffeur trouvé: {}", emailChauffeur);
+            allEmails.put("chauffeur", emailChauffeur);
+        } else {
+            log.warn("❌ Chauffeur non trouvé: {} {}", chauffeurNom, chauffeurPrenom);
+            emailsManquants.put("chauffeur", "Chauffeur (" + chauffeurPrenom + " " + chauffeurNom + ")");
+        }
+
+        // --- RESPONSABLES ---
+        int index = 0;
+        for (String responsable : responsablesList) {
+            String emailResponsable = null;
+            User respUser = null;
+
+            String cleanedResponsable = responsable.trim().replaceAll("\\s+", " ");
+            String[] parts = cleanedResponsable.split(" ");
+
+            String nomResp = null;
+            String prenomResp = null;
+
+            if (parts.length >= 2) {
+                nomResp = parts[0].trim();
+                prenomResp = parts[1].trim();
+                log.debug("🔍 Recherche responsable - NOM: {}, Prénom: {}", nomResp, prenomResp);
+            } else {
+                nomResp = cleanedResponsable;
+                prenomResp = null;
+            }
+
+            if (nomResp != null && prenomResp != null) {
+                respUser = userRepository.findByNomAndPrenom(nomResp, prenomResp).orElse(null);
+
+                if (respUser == null) {
+                    List<User> usersByNom = userRepository.findByNom(nomResp);
+                    if (!usersByNom.isEmpty()) {
+                        for (User u : usersByNom) {
+                            if (u.getPrenom() != null && u.getPrenom().equalsIgnoreCase(prenomResp)) {
+                                respUser = u;
+                                break;
+                            }
+                        }
+                        if (respUser == null) {
+                            respUser = usersByNom.get(0);
+                            log.warn("⚠️ Responsable trouvé par nom uniquement: {}", respUser.getUsername());
+                        }
+                    }
+                }
+            } else if (nomResp != null) {
+                List<User> usersByNom = userRepository.findByNom(nomResp);
+                if (!usersByNom.isEmpty()) {
+                    respUser = usersByNom.get(0);
+                    log.warn("⚠️ Responsable trouvé par nom uniquement: {}", respUser.getUsername());
+                }
+            }
+
+            if (respUser != null) {
+                emailResponsable = respUser.getEmail();
+                log.info("✅ Email trouvé pour {}: {}", cleanedResponsable, emailResponsable);
+                allEmails.put("responsable_" + index, emailResponsable);
+            } else {
+                log.warn("❌ Aucun utilisateur trouvé pour: {}", cleanedResponsable);
+                emailsManquants.put("responsable_" + index, "Responsable: " + cleanedResponsable);
+            }
+            index++;
+        }
+
+        // 3️⃣ Gestion des emails manquants
+        if (!emailsManquants.isEmpty()) {
+            log.warn("⚠️ Emails manquants: {}", emailsManquants);
+            if (emailsFournis == null || emailsFournis.isEmpty()) {
+                throw new BusinessException("EMAILS_MANQUANTS", emailsManquants);
+            }
+
+            for (Map.Entry<String, String> entry : emailsFournis.entrySet()) {
+                if (entry.getValue() != null && !entry.getValue().isEmpty()) {
+                    allEmails.put(entry.getKey(), entry.getValue());
+                    emailsManquants.remove(entry.getKey());
+                }
+            }
+
+            if (!emailsManquants.isEmpty()) {
+                throw new BusinessException("EMAILS_MANQUANTS", emailsManquants);
+            }
+        }
+
+        // 4️⃣ RÉSOLUTION DU FICHIER À JOINDRE
+        File fichierJoint = null;
+        String cheminFichier = document.getCheminFichierOriginal();
+
+        log.info("📁 Recherche du fichier à joindre - Chemin stocké: {}", cheminFichier);
+
+        if (cheminFichier != null && !cheminFichier.isEmpty()) {
+            Path[] possiblePaths = {
+                    Paths.get(cheminFichier),
+                    Paths.get("uploads/documents/", Paths.get(cheminFichier).getFileName().toString()),
+                    Paths.get("./uploads/documents/", Paths.get(cheminFichier).getFileName().toString()),
+                    Paths.get(System.getProperty("user.dir"), "uploads/documents", Paths.get(cheminFichier).getFileName().toString())
+            };
+
+            for (Path p : possiblePaths) {
+                File f = p.toFile();
+                if (f.exists()) {
+                    fichierJoint = f;
+                    log.info("✅ Fichier trouvé à: {}", f.getAbsolutePath());
+                    break;
+                }
+            }
+
+            if (fichierJoint == null) {
+                String fileName = Paths.get(cheminFichier).getFileName().toString();
+                log.warn("⚠️ Fichier non trouvé: {}", fileName);
+            }
+        } else {
+            log.warn("⚠️ Aucun chemin de fichier stocké pour le document ID: {}", document.getId());
+        }
+
+        if (fichierJoint == null && document.getNomFichier() != null) {
+            Path searchPath = Paths.get("uploads/documents/", document.getNomFichier());
+            if (searchPath.toFile().exists()) {
+                fichierJoint = searchPath.toFile();
+                log.info("✅ Fichier trouvé par nomFichier: {}", searchPath.toAbsolutePath());
+            }
+        }
+
+        final File attachmentFile = fichierJoint;
+
+        // 5️⃣ ENVOI DES EMAILS
+        if (allEmails.isEmpty()) {
+            log.warn("⚠️ Aucun email à envoyer !");
+        } else {
+            log.info("📧 Envoi des emails à {} destinataires", allEmails.size());
+
+            try {
+                for (Map.Entry<String, String> entry : allEmails.entrySet()) {
+                    String key = entry.getKey();
+                    String email = entry.getValue();
+
+                    if (email == null || email.isEmpty()) {
+                        log.warn("⚠️ Email vide pour la clé: {}", key);
+                        continue;
+                    }
+
+                    MimeMessage msg = mailSender.createMimeMessage();
+                    MimeMessageHelper helper = new MimeMessageHelper(msg, true, "UTF-8");
+
+                    helper.setTo(email);
+
+                    String destinataireNom = "Mesdames/Messieurs";
+                    if (key.equals("chauffeur")) {
+                        destinataireNom = chauffeurPrenom + " " + chauffeurNom;
+                    } else if (key.startsWith("responsable_")) {
+                        int respIndex = Integer.parseInt(key.split("_")[1]);
+                        if (respIndex < responsablesList.size()) {
+                            destinataireNom = responsablesList.get(respIndex);
+                        }
+                    }
+
+                    helper.setSubject("Ordre de mission - ");
+
+                    // 🔥 Utiliser le motif extrait du JSON
+                    String motifText = (motif != null && !motif.isEmpty()) ? motif : document.getTitre();
+
+                    String messageBody = "Bonjour Mesdames/Messieurs," + destinataireNom + ",\n\n"
+                            + "Un ordre de mission vous a été assigné. "
+                            + (attachmentFile != null ? "Vous trouverez le document en pièce jointe." : "Le document est disponible sur la plateforme.")
+                            + "\n\n"
+                            + "Référence : " + document.getReference() + "\n"
+                            + "Motif     : " + motifText + "\n\n"
+                            + "Bonne réception.,\n"
+                            + "PNLP TOGO";
+
+                    helper.setText(messageBody);
+
+                    if (attachmentFile != null) {
+                        String attachmentName = document.getReference() + "_ordre_de_mission" + getExtension(attachmentFile.getName());
+                        helper.addAttachment(attachmentName, attachmentFile);
+                        log.info("📎 Pièce jointe ajoutée pour {}: {}", email, attachmentName);
+                    }
+
+                    mailSender.send(msg);
+                    log.info("✅ Email envoyé à : {}", email);
+                }
+
+            } catch (Exception e) {
+                log.error("❌ Erreur lors de l'envoi des emails", e);
+            }
+        }
+
+        // 6️⃣ Mise à jour du statut
         workflowService.demarrerWorkflow(document, createur);
-        document.setEtat(DocumentEtat.EN_COURS);
+        document.setEtat(DocumentEtat.SOUMIS);
         Document saved = documentRepository.save(document);
 
         auditService.enregistrerAction(createur, "SOUMISSION_WORKFLOW", documentId,
-                "Document soumis au workflow d'approbation");
+                "Document soumis (Statut: SOUMIS)");
 
         return saved;
+    }
+
+    /**
+     * Méthode utilitaire : extraire l'extension d'un nom de fichier
+     */
+    private String getExtension(String filename) {
+        if (filename == null || !filename.contains(".")) return ".pdf";
+        return filename.substring(filename.lastIndexOf('.'));
     }
 
     /**
@@ -212,13 +459,11 @@ public class DocumentService {
         User destinataire = userRepository.findById(destinataireId)
                 .orElseThrow(() -> new ResourceNotFoundException("Destinataire non trouvé"));
 
-        // Vérifier l'état du document
         if (document.getEtat() != DocumentEtat.BROUILLON) {
             log.error("Document non en brouillon. Etat actuel: {}", document.getEtat());
             throw new BusinessException("Seuls les documents en brouillon peuvent être soumis");
         }
 
-        // Vérifier que le destinataire a le droit de recevoir des documents
         boolean hasRight = destinataire.getRoles().stream()
                 .anyMatch(r -> r.getName().equals("ROLE_CHEF") ||
                         r.getName().equals("ROLE_DIRECTEUR") ||
@@ -229,7 +474,6 @@ public class DocumentService {
             throw new BusinessException("Le destinataire sélectionné n'a pas les droits pour approuver des documents");
         }
 
-        // Mettre à jour le document
         document.setEtat(DocumentEtat.EN_ATTENTE_CHEF);
         document.setApprobateurN1(destinataire);
         document.setCommentaireN1(commentaire);
@@ -409,7 +653,6 @@ public class DocumentService {
             log.info("PDF avec cachet généré avec succès");
         } catch (Exception e) {
             log.error("Erreur lors de la génération du PDF avec cachet", e);
-            // Continue même si le PDF ne peut pas être généré
         }
 
         Document saved = documentRepository.save(document);
@@ -443,22 +686,18 @@ public class DocumentService {
         System.out.println("🔍 rechercherDocuments - etat: " + etat);
         System.out.println("🔍 rechercherDocuments - username: " + username);
 
-        // Si username est null → récupérer TOUS les documents
         if (username == null) {
             return getDocumentsWithoutUserFilter(query, categorie, etat);
         }
 
-        // Récupérer l'utilisateur
         User utilisateur = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé: " + username));
 
-        // 🔥 DÉTERMINER LE RÔLE DE L'UTILISATEUR
         String roleName = utilisateur.getRoles().stream()
                 .map(r -> r.getName().toUpperCase())
                 .findFirst()
                 .orElse("");
 
-        // 👑 COORDONATEUR - Voit TOUS les documents
         if (roleName.equals("ROLE_COORDINATEUR") ||
                 roleName.equals("COORDINATEUR") ||
                 roleName.equals("COORDONATEUR") ||
@@ -470,14 +709,11 @@ public class DocumentService {
             return getDocumentsWithoutUserFilter(query, categorie, etat);
         }
 
-        // 📋 AUTRE RÔLE - Voit ses propres documents
         System.out.println("📋 Autre rôle - Récupération de ses documents");
         return getDocumentsForUser(utilisateur, query, categorie, etat);
     }
 
-    // Méthode utilitaire pour récupérer les documents sans filtre utilisateur
     private List<Document> getDocumentsWithoutUserFilter(String query, String categorie, String etat) {
-        // Utiliser le paramètre query pour la recherche
         if (query != null && !query.isEmpty()) {
             return documentRepository.findByTitreContaining(query);
         }
@@ -488,13 +724,12 @@ public class DocumentService {
             try {
                 return documentRepository.findByEtat(DocumentEtat.valueOf(etat));
             } catch (IllegalArgumentException e) {
-                // Si l'état est invalide, ignorer le filtre
+                // Ignorer
             }
         }
         return documentRepository.findAll();
     }
 
-    // Méthode utilitaire pour récupérer les documents d'un utilisateur
     private List<Document> getDocumentsForUser(User utilisateur, String query, String categorie, String etat) {
         if (query != null && !query.isEmpty()) {
             return documentRepository.findByCreateurAndTitreContaining(utilisateur, query);
@@ -506,22 +741,42 @@ public class DocumentService {
             try {
                 return documentRepository.findByCreateurAndEtat(utilisateur, DocumentEtat.valueOf(etat));
             } catch (IllegalArgumentException e) {
-                // Si l'état est invalide, ignorer le filtre
+                // Ignorer
             }
         }
         return documentRepository.findByCreateur(utilisateur);
     }
 
-    // ==================================================================================
-    // 🔥 NOUVELLE MÉTHODE AJOUTÉE POUR METTRE À JOUR LE NOM DU FICHIER DANS L'ORDRE DE MISSION
-    // ==================================================================================
+    /**
+     * Mettre à jour le nom du fichier
+     */
     @Transactional
     public Document updateDocumentFileName(Long id, String nomFichier) {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé avec l'id: " + id));
-
         document.setNomFichier(nomFichier);
+        return documentRepository.save(document);
+    }
 
+    /**
+     * Mettre à jour le contenu du document
+     */
+    @Transactional
+    public Document updateDocumentContenu(Long id, String contenu) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé avec l'id: " + id));
+        document.setContenu(contenu);
+        return documentRepository.save(document);
+    }
+
+    /**
+     * Mettre à jour la référence du document
+     */
+    @Transactional
+    public Document updateDocumentReference(Long id, String reference) {
+        Document document = documentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé avec l'id: " + id));
+        document.setReference(reference);
         return documentRepository.save(document);
     }
 
@@ -536,9 +791,6 @@ public class DocumentService {
 
     // ==================== MÉTHODES POUR LES ARCHIVES ====================
 
-    /**
-     * Récupérer toutes les archives
-     */
     @Transactional(readOnly = true)
     public List<Document> getAllArchives(String username) {
         User utilisateur = userRepository.findByUsername(username)
@@ -546,9 +798,6 @@ public class DocumentService {
         return documentRepository.findByEtatAndCreateur(DocumentEtat.ARCHIVE, utilisateur);
     }
 
-    /**
-     * Récupérer les archives par catégorie
-     */
     @Transactional(readOnly = true)
     public List<Document> getArchivesByCategory(String categorie, String username) {
         User utilisateur = userRepository.findByUsername(username)
@@ -557,9 +806,6 @@ public class DocumentService {
                 DocumentEtat.ARCHIVE, categorie, utilisateur);
     }
 
-    /**
-     * Uploader un document dans les archives
-     */
     @Transactional
     public Document uploadArchiveDocument(String categorie, DocumentDTO documentDTO, String username) {
         log.info("Upload d'un document dans les archives - Catégorie: {}, Utilisateur: {}", categorie, username);
@@ -593,9 +839,6 @@ public class DocumentService {
         return saved;
     }
 
-    /**
-     * Supprimer définitivement une archive
-     */
     @Transactional
     public void deleteArchivePermanent(Long id, String username) {
         Document document = documentRepository.findById(id)
@@ -613,9 +856,6 @@ public class DocumentService {
                 "Document supprimé définitivement: " + document.getTitre());
     }
 
-    /**
-     * Restaurer une archive
-     */
     @Transactional
     public Document restoreArchive(Long id, String username) {
         Document document = documentRepository.findById(id)
@@ -639,9 +879,6 @@ public class DocumentService {
         return saved;
     }
 
-    /**
-     * Exporter les archives d'une catégorie
-     */
     public byte[] exportArchives(String categorie, String username) {
         List<Document> archives = getArchivesByCategory(categorie, username);
 
@@ -660,9 +897,6 @@ public class DocumentService {
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
-    /**
-     * Restaurer un document avec copie de sauvegarde
-     */
     @Transactional
     public Map<String, Object> copyAndRestoreArchive(Long id, String username) {
         log.info("Restauration avec copie du document ID: {} par {}", id, username);
@@ -721,9 +955,6 @@ public class DocumentService {
 
     // ==================== MÉTHODES DE SIGNATURE ====================
 
-    /**
-     * Ajouter une signature avec commentaire (Chef ou Directeur)
-     */
     @Transactional
     public Document ajouterSignature(Long id, String signature, String commentaire, String username) {
         log.info("=== AJOUT SIGNATURE ===");
@@ -781,9 +1012,6 @@ public class DocumentService {
         return saved;
     }
 
-    /**
-     * Valider ou rejeter un document
-     */
     @Transactional
     public Document validerDocument(Long id, Boolean valide, String commentaire, String signature, String username) {
         log.info("=== VALIDATION DOCUMENT ===");
@@ -848,26 +1076,18 @@ public class DocumentService {
         return saved;
     }
 
-    /**
-     * Vérifier si un document est signé
-     */
     @Transactional(readOnly = true)
     public boolean estSigne(Long id) {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé"));
-
         return document.getSignatureElectronique() != null ||
                 (document.getSignatureChef() != null && document.getSignatureDirecteur() != null);
     }
 
-    /**
-     * Récupérer l'historique des signatures
-     */
     @Transactional(readOnly = true)
     public List<DocumentHistorique> getHistoriqueSignatures(Long id) {
         Document document = documentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Document non trouvé"));
-
         return document.getHistorique().stream()
                 .filter(h -> h.getAction().contains("SIGNATURE") || h.getAction().contains("VALIDATION"))
                 .collect(Collectors.toList());

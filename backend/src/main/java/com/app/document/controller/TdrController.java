@@ -2,6 +2,7 @@
 
 package com.app.document.controller;
 
+import com.app.document.exception.BusinessException;
 import com.app.document.model.Tdr;
 import com.app.document.service.TdrService;
 import lombok.RequiredArgsConstructor;
@@ -80,9 +81,20 @@ public class TdrController {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             String username = auth != null ? auth.getName() : "system";
 
-            log.info("📝 Création TDR - numero: {}, titre: {}, username: {}", numero, titre, username);
+            // 🔥 VÉRIFICATION OBLIGATOIRE - Un document est requis
+            if (document == null || document.isEmpty()) {
+                log.warn("⚠️ Tentative de création TDR sans document");
+                Map<String, Object> response = new HashMap<>();
+                response.put("success", false);
+                response.put("message", "Un document est obligatoire pour créer un TDR");
+                return ResponseEntity.badRequest().body(response);
+            }
 
-            Tdr tdr = tdrService.createTdr(numero, titre, date, description, responsable, signature, cachet, document, username);
+            log.info("📝 Création TDR - numero: {}, titre: {}, document: {}",
+                    numero, titre, document.getOriginalFilename());
+
+            Tdr tdr = tdrService.createTdr(numero, titre, date, description, responsable,
+                    signature, cachet, document, username);
 
             Map<String, Object> response = new HashMap<>();
             response.put("success", true);
@@ -163,8 +175,7 @@ public class TdrController {
         }
     }
 
-    // 🔥 Finalise réellement la signature côté serveur (statut -> SIGNE). Appelé uniquement
-    // au clic sur "✅ Signer" côté frontend, jamais pendant un simple glisser-déposer.
+    // 🔥 Finalise réellement la signature côté serveur
     @PostMapping("/{id}/signer")
     public ResponseEntity<Map<String, Object>> signerTdr(@PathVariable Long id) {
         try {
@@ -177,6 +188,50 @@ public class TdrController {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             log.error("❌ Erreur finalisation signature TDR", e);
+            Map<String, Object> response = new HashMap<>();
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            return ResponseEntity.status(500).body(response);
+        }
+    }
+
+// backend/src/main/java/com/app/document/controller/TdrController.java
+
+    @PostMapping("/{id}/soumettre-destinataires")
+    public ResponseEntity<Map<String, Object>> soumettreAvecDestinataires(
+            @PathVariable Long id,
+            @RequestBody Map<String, Object> body) {
+        try {
+            log.info("📤 Soumission TDR aux destinataires - ID: {}", id);
+
+            @SuppressWarnings("unchecked")
+            List<String> destinataires = (List<String>) body.get("destinataires");
+
+            if (destinataires == null || destinataires.isEmpty()) {
+                Map<String, Object> response = new HashMap<>();
+                response.put("success", false);
+                response.put("message", "Veuillez saisir au moins un destinataire");
+                return ResponseEntity.badRequest().body(response);
+            }
+
+            Tdr tdr = tdrService.soumettreAvecDestinataires(id, destinataires);
+
+            Map<String, Object> response = new HashMap<>();
+            response.put("success", true);
+            response.put("data", tdr);
+            response.put("message", "TDR soumis avec succès aux destinataires");
+            return ResponseEntity.ok(response);
+
+        } catch (BusinessException e) {
+            log.error("❌ Emails manquants", e);
+            Map<String, Object> response = new HashMap<>();
+            response.put("success", false);
+            response.put("message", e.getMessage());
+            // 🔥 IMPORTANT : Renvoyer les emails manquants au frontend
+            response.put("data", e.getData());
+            return ResponseEntity.badRequest().body(response);
+        } catch (Exception e) {
+            log.error("❌ Erreur soumission TDR aux destinataires", e);
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
             response.put("message", e.getMessage());

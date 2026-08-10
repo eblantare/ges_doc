@@ -1,4 +1,3 @@
-// backend/src/main/java/com/app/document/dto/ApiResponse.java
 package com.app.document.dto;
 
 import lombok.AllArgsConstructor;
@@ -20,5 +19,10 @@ public class ApiResponse<T> {
 
     public static <T> ApiResponse<T> error(String message, int statusCode) {
         return new ApiResponse<>(false, message, null, statusCode);
+    }
+
+    // 🔥 NOUVELLE MÉTHODE AJOUTÉE (Ne supprimez rien de ce qui existe)
+    public static <T> ApiResponse<T> error(String message, int statusCode, T data) {
+        return new ApiResponse<>(false, message, data, statusCode);
     }
 }

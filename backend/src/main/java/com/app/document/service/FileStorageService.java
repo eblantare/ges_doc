@@ -35,27 +35,33 @@ public class FileStorageService {
         return stockerFichier(file, "DOC_" + System.currentTimeMillis());
     }
 
+    // backend/src/main/java/com/app/document/service/FileStorageService.java
+
     public String stockerFichier(MultipartFile file, String reference) {
         try {
+            // 🔥 Utiliser un chemin relatif constant
+            String uploadDir = "uploads/documents/";
             Path uploadPath = Paths.get(uploadDir);
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
             }
 
-            // 🔥 Utiliser le nom original du fichier
             String originalFilename = file.getOriginalFilename();
             String extension = "";
             if (originalFilename != null && originalFilename.contains(".")) {
                 extension = originalFilename.substring(originalFilename.lastIndexOf("."));
             }
-            // 🔥 Garder le nom original
-            String filename = originalFilename != null ? originalFilename : reference + "_" + System.currentTimeMillis() + extension;
 
+            // 🔥 Utiliser la référence + timestamp pour éviter les conflits de noms
+            String filename = reference + "_" + System.currentTimeMillis() + extension;
             Path filePath = uploadPath.resolve(filename);
+
             Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
 
-            log.info("Fichier stocké : {}", filePath.toString());
-            return filePath.toString();
+            log.info("📁 Fichier stocké : {}", filePath.toString());
+
+            // 🔥 Retourner le chemin RELATIF (pour la base de données)
+            return "uploads/documents/" + filename;
         } catch (IOException e) {
             log.error("Erreur lors du stockage du fichier", e);
             throw new RuntimeException("Erreur lors du stockage du fichier", e);

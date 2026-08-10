@@ -24,4 +24,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("SELECT COUNT(u) FROM User u JOIN u.roles r WHERE r = :role")
     long countByRolesContains(@Param("role") Role role);
+    // 🔥 Nécessaire pour le service
+    Optional<User> findByNomAndPrenom(String nom, String prenom);
+
+    // 🔥 Fallback si on recherche juste par Nom
+    List<User> findByNom(String nom);
 }
