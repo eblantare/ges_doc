@@ -1,3 +1,5 @@
+// backend/src/main/java/com/app/document/service/DocumentService.java
+
 package com.app.document.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -128,6 +130,14 @@ public class DocumentService {
     }
 
     /**
+     * Sauvegarder un document complet (tous les champs)
+     */
+    @Transactional
+    public Document updateDocumentFull(Document document) {
+        return documentRepository.save(document);
+    }
+
+    /**
      * Supprimer un document (brouillon uniquement)
      */
     public void deleteDocument(Long id, String username) {
@@ -146,8 +156,6 @@ public class DocumentService {
                 "Document supprimé: " + document.getTitre());
     }
 
-// Remplacez toute la méthode soumettreWorkflow par celle-ci :
-
     @Transactional
     public Document soumettreWorkflow(Long documentId, String username, Map<String, String> emailsFournis) {
         Document document = documentRepository.findById(documentId)
@@ -165,7 +173,7 @@ public class DocumentService {
         String chauffeurNom = null;
         String chauffeurPrenom = null;
         List<String> responsablesList = new ArrayList<>();
-        String motif = ""; // 🔥 Motif récupéré du JSON
+        String motif = "";
 
         try {
             if (contenuJson != null && !contenuJson.isEmpty()) {
@@ -175,7 +183,6 @@ public class DocumentService {
                 if (data.containsKey("chauffeurNom")) chauffeurNom = (String) data.get("chauffeurNom");
                 if (data.containsKey("chauffeurPrenom")) chauffeurPrenom = (String) data.get("chauffeurPrenom");
 
-                // 🔥 Récupérer le motif
                 if (data.containsKey("motif")) {
                     motif = (String) data.get("motif");
                 }
@@ -389,7 +396,6 @@ public class DocumentService {
 
                     helper.setSubject("Ordre de mission - ");
 
-                    // 🔥 Utiliser le motif extrait du JSON
                     String motifText = (motif != null && !motif.isEmpty()) ? motif : document.getTitre();
 
                     String messageBody = "Bonjour Mesdames/Messieurs," + destinataireNom + ",\n\n"
@@ -693,23 +699,16 @@ public class DocumentService {
         User utilisateur = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("Utilisateur non trouvé: " + username));
 
-        String roleName = utilisateur.getRoles().stream()
-                .map(r -> r.getName().toUpperCase())
-                .findFirst()
-                .orElse("");
+        boolean voitTout = utilisateur.getRoles().stream().anyMatch(r -> {
+            String role = r.getName().toUpperCase();
+            return role.contains("ADMIN") || role.contains("COORD") ||
+                    role.contains("SECR") || role.equals("SP") || role.equals("ROLE_SP");
+        });
 
-        if (roleName.equals("ROLE_COORDINATEUR") ||
-                roleName.equals("COORDINATEUR") ||
-                roleName.equals("COORDONATEUR") ||
-                roleName.equals("COORDONNATEUR") ||
-                roleName.equals("COORD") ||
-                roleName.equals("ROLE_ADMIN") ||
-                roleName.equals("ADMIN")) {
-            System.out.println("👑 Coordinateur/Admin - Récupération de TOUS les documents");
+        if (voitTout) {
             return getDocumentsWithoutUserFilter(query, categorie, etat);
         }
 
-        System.out.println("📋 Autre rôle - Récupération de ses documents");
         return getDocumentsForUser(utilisateur, query, categorie, etat);
     }
 

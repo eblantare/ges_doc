@@ -43,4 +43,14 @@ public class Menu {
 
     @Column(nullable = false)
     private Boolean visible = true;
+
+    // 🔥 Constructeur pour faciliter la création
+    public Menu(String menuId, String label, String icon, String route, Integer displayOrder) {
+        this.menuId = menuId;
+        this.label = label;
+        this.icon = icon;
+        this.route = route;
+        this.displayOrder = displayOrder != null ? displayOrder : 0;
+        this.visible = true;
+    }
 }

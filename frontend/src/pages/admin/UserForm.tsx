@@ -125,6 +125,7 @@ export default function UserForm() {
     const isViewMode = !!id && !window.location.pathname.includes('/edit');
     const canEdit = user?.roles?.includes('ROLE_ADMIN') ?? false;
 
+    // 🔥 VALIDATION DES CHAMPS
     const validateUsername = (username: string): string | null => {
         if (username.length < 8) {
             return "Le nom d'utilisateur doit contenir au moins 8 caractères";
@@ -177,6 +178,7 @@ export default function UserForm() {
         return Object.keys(errors).length === 0;
     };
 
+    // 🔥 VÉRIFICATIONS DE DISPONIBILITÉ
     const checkUsernameAvailability = async (username: string) => {
         if (username.length < 8) return;
         setUsernameChecking(true);
@@ -221,6 +223,7 @@ export default function UserForm() {
         }
     };
 
+    // 🔥 CHARGEMENT DES DONNÉES
     useEffect(() => {
         const loadRoles = async () => {
             try {
@@ -240,6 +243,7 @@ export default function UserForm() {
     const loadUserMenus = async (userId: number) => {
         try {
             const userMenus = await menuService.getUserMenus(userId);
+            console.log('📥 Menus chargés pour l\'utilisateur:', userMenus);
             setFormData(prev => ({
                 ...prev,
                 menuIds: userMenus.menuIds || []
@@ -252,6 +256,8 @@ export default function UserForm() {
     const loadUser = async () => {
         try {
             const data = await userService.getUserById(Number(id));
+            console.log('📥 Utilisateur chargé:', data);
+
             setFormData({
                 username: data.username,
                 nom: data.nom,
@@ -262,8 +268,11 @@ export default function UserForm() {
                 actif: data.actif,
                 menuIds: data.menuIds || []
             });
+
+            // 🔥 Charger les menus séparément
             await loadUserMenus(Number(id));
-        } catch {
+        } catch (err) {
+            console.error('Erreur de chargement:', err);
             setError('Erreur lors du chargement de l\'utilisateur');
             navigate('/admin/users');
         }
@@ -282,6 +291,7 @@ export default function UserForm() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [id, isAuthenticated]);
 
+    // 🔥 GESTIONNAIRES
     const handleRoleToggle = (roleName: string) => {
         setFormData(prev => {
             const currentRoles = prev.roles || [];
@@ -347,7 +357,7 @@ export default function UserForm() {
         });
     };
 
-    // 🔥 CORRECTION : Utiliser directement l'id du menu sans ajouter parentId
+    // 🔥 RENDU DES MENUS
     const renderMenuItem = (menu: MenuItem) => {
         const menuId = menu.id;
         const isChecked = isMenuSelected(menuId);
@@ -379,9 +389,9 @@ export default function UserForm() {
                             className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                         />
                         <span className="ml-2 text-sm text-gray-700">
-              {menu.icon && <span className="mr-1">{menu.icon}</span>}
+                            {menu.icon && <span className="mr-1">{menu.icon}</span>}
                             {menu.label}
-            </span>
+                        </span>
                         {hasChildren && (
                             <button
                                 type="button"
@@ -432,17 +442,17 @@ export default function UserForm() {
 
                         return (
                             <div key={menuId} className="flex items-center py-1">
-                <span className="text-sm text-gray-700">
-                  {isChecked ? '✅' : '❌'}
-                    <span className="ml-2">
-                    {menu.icon && <span className="mr-1">{menu.icon}</span>}
-                        {menu.label}
-                  </span>
-                </span>
+                                <span className="text-sm text-gray-700">
+                                    {isChecked ? '✅' : '❌'}
+                                    <span className="ml-2">
+                                        {menu.icon && <span className="mr-1">{menu.icon}</span>}
+                                        {menu.label}
+                                    </span>
+                                </span>
                                 {menu.children && (
                                     <span className="ml-2 text-xs text-gray-400">
-                    ({menu.children.filter(c => isMenuSelected(c.id)).length}/{menu.children.length})
-                  </span>
+                                        ({menu.children.filter(c => isMenuSelected(c.id)).length}/{menu.children.length})
+                                    </span>
                                 )}
                             </div>
                         );
@@ -452,6 +462,7 @@ export default function UserForm() {
         );
     };
 
+    // 🔥 SOUMISSION - CORRIGÉE
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
@@ -465,7 +476,9 @@ export default function UserForm() {
         try {
             let userId: number;
 
-            console.log('📤 [UserForm] État actuel de formData.menuIds:', formData.menuIds);
+            // 🔥 S'assurer que menuIds est un tableau
+            const menuIdsToSave = formData.menuIds || [];
+            console.log('📤 [UserForm] MenuIds à sauvegarder:', menuIdsToSave);
 
             if (isEditMode) {
                 const updateData = {
@@ -474,7 +487,7 @@ export default function UserForm() {
                     email: formData.email,
                     actif: formData.actif,
                     roles: formData.roles,
-                    menuIds: formData.menuIds
+                    menuIds: menuIdsToSave
                 };
 
                 if (formData.password && formData.password.trim().length > 0) {
@@ -494,7 +507,7 @@ export default function UserForm() {
                     password: formData.password,
                     roles: formData.roles,
                     actif: formData.actif,
-                    menuIds: formData.menuIds
+                    menuIds: menuIdsToSave
                 };
 
                 console.log('📤 [UserForm] Données de création:', JSON.stringify(createData, null, 2));
@@ -503,11 +516,20 @@ export default function UserForm() {
                 userId = newUser.id;
             }
 
-            console.log('📤 [UserForm] Sauvegarde des menus pour userId:', userId, formData.menuIds);
-            await menuService.assignMenusToUser(userId, formData.menuIds || []);
+            // 🔥 Sauvegarder les menus (avec fallback)
+            console.log('📤 [UserForm] Sauvegarde des menus pour userId:', userId, menuIdsToSave);
+
+            try {
+                await menuService.assignMenusToUser(userId, menuIdsToSave);
+                console.log('✅ Menus sauvegardés avec succès');
+            } catch (menuError) {
+                console.error('⚠️ Erreur lors de la sauvegarde des menus:', menuError);
+                // On continue même si les menus ne sont pas sauvegardés
+            }
 
             await authService.refreshUser();
             navigate('/admin/users');
+
         } catch (err: any) {
             console.error('❌ Erreur:', err);
             if (err.response?.data?.message) {
@@ -636,7 +658,7 @@ export default function UserForm() {
                             </div>
                         </div>
 
-                        {/* Email et Mot de passe sur une seule ligne */}
+                        {/* Email et Mot de passe */}
                         <div className="grid grid-cols-2 gap-4">
                             <div>
                                 <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -681,7 +703,6 @@ export default function UserForm() {
                                 )}
                             </div>
 
-                            {/* Mot de passe - uniquement en création */}
                             {!isViewMode && !isEditMode && (
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -707,7 +728,6 @@ export default function UserForm() {
                                 </div>
                             )}
 
-                            {/* En mode édition, afficher un champ vide pour le mot de passe */}
                             {isEditMode && !isViewMode && (
                                 <div>
                                     <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -739,8 +759,8 @@ export default function UserForm() {
                                     <span className="text-sm font-medium text-gray-700">🎯 Rôles</span>
                                     {formData.roles && formData.roles.length > 0 && (
                                         <span className="ml-2 text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded-full">
-                      {formData.roles.length} sélectionné(s)
-                    </span>
+                                            {formData.roles.length} sélectionné(s)
+                                        </span>
                                     )}
                                 </div>
                                 <span className="text-gray-500">{showRolesSection ? '▼' : '▶'}</span>
@@ -772,12 +792,12 @@ export default function UserForm() {
                                                             className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
                                                         />
                                                         <span className="ml-3 text-sm font-medium text-gray-700">
-                              {roleName}
-                            </span>
+                                                            {roleName}
+                                                        </span>
                                                         {role.description && (
                                                             <span className="ml-2 text-xs text-gray-500">
-                                - {role.description}
-                              </span>
+                                                                - {role.description}
+                                                            </span>
                                                         )}
                                                     </label>
                                                 );
@@ -791,8 +811,8 @@ export default function UserForm() {
                                                     key={role}
                                                     className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-800 rounded-full"
                                                 >
-                          {role.replace('ROLE_', '')}
-                        </span>
+                                                    {role.replace('ROLE_', '')}
+                                                </span>
                                             ))}
                                         </div>
                                     )}
@@ -811,8 +831,8 @@ export default function UserForm() {
                                     <span className="text-sm font-medium text-gray-700">📋 Menus accessibles</span>
                                     {formData.menuIds && formData.menuIds.length > 0 && (
                                         <span className="ml-2 text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">
-                      {formData.menuIds.length} sélectionné(s)
-                    </span>
+                                            {formData.menuIds.length} sélectionné(s)
+                                        </span>
                                     )}
                                 </div>
                                 <span className="text-gray-500">{showMenusSection ? '▼' : '▶'}</span>

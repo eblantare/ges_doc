@@ -5,13 +5,14 @@ package com.app.document.controller;
 import com.app.document.model.Menu;
 import com.app.document.model.User;
 import com.app.document.service.MenuService;
-import com.app.document.service.UserService; // 🔥 Ajouter cet import
+import com.app.document.service.UserService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +23,7 @@ import java.util.Map;
 @Slf4j
 public class MenuController {
     private final MenuService menuService;
-    private final UserService userService; // 🔥 Ajouter UserService
+    private final UserService userService;
 
     @GetMapping("/menus")
     public ResponseEntity<Map<String, Object>> getAllMenus() {
@@ -47,9 +48,8 @@ public class MenuController {
         try {
             Authentication auth = SecurityContextHolder.getContext().getAuthentication();
             String username = auth.getName();
-
-            // 🔥 Récupérer l'ID de l'utilisateur
             Long userId = getUserIdFromUsername(username);
+
             log.info("Récupération des menus pour l'utilisateur: {} (ID: {})", username, userId);
 
             List<Map<String, Object>> menus = menuService.getMenuTreeForUser(userId);
@@ -70,10 +70,16 @@ public class MenuController {
     @GetMapping("/users/{userId}/menus")
     public ResponseEntity<Map<String, Object>> getUserMenus(@PathVariable Long userId) {
         try {
+            log.info("Récupération des menus pour l'utilisateur ID: {}", userId);
+
             List<String> menuIds = menuService.getUserMenuIds(userId);
             Map<String, Object> response = new HashMap<>();
             response.put("success", true);
-            response.put("data", Map.of("menuIds", menuIds));
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("menuIds", menuIds != null ? menuIds : List.of());
+            response.put("data", data);
+
             response.put("message", "Menus récupérés avec succès");
             return ResponseEntity.ok(response);
         } catch (Exception e) {
@@ -91,14 +97,31 @@ public class MenuController {
             @RequestBody Map<String, List<String>> body) {
         try {
             List<String> menuIds = body.get("menuIds");
-            log.info("Assignation des menus à l'utilisateur {}: {}", userId, menuIds);
-            menuService.assignMenusToUser(userId, menuIds);
+            log.info("========================================");
+            log.info("📤 POST /users/{}/menus", userId);
+            log.info("📤 menuIds reçus: {}", menuIds);
+            log.info("========================================");
+
+            List<String> safeMenuIds = menuIds != null ? menuIds : List.of();
+
+            // 🔥 Assigner les menus
+            menuService.assignMenusToUser(userId, safeMenuIds);
+
+            // 🔥 Récupérer les menus sauvegardés pour vérification
+            List<String> savedMenuIds = menuService.getUserMenuIds(userId);
+            log.info("✅ Menus sauvegardés pour l'utilisateur {}: {}", userId, savedMenuIds);
+
             Map<String, Object> response = new HashMap<>();
             response.put("success", true);
             response.put("message", "Menus assignés avec succès");
+
+            Map<String, Object> data = new HashMap<>();
+            data.put("menuIds", savedMenuIds);
+            response.put("data", data);
+
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            log.error("Erreur lors de l'assignation des menus", e);
+            log.error("❌ Erreur lors de l'assignation des menus", e);
             Map<String, Object> response = new HashMap<>();
             response.put("success", false);
             response.put("message", e.getMessage());
@@ -106,7 +129,13 @@ public class MenuController {
         }
     }
 
-    // 🔥 Méthode pour récupérer l'ID utilisateur à partir du nom d'utilisateur
+    @PutMapping("/users/{userId}/menus")
+    public ResponseEntity<Map<String, Object>> assignMenusToUserPut(
+            @PathVariable Long userId,
+            @RequestBody Map<String, List<String>> body) {
+        return assignMenusToUser(userId, body);
+    }
+
     private Long getUserIdFromUsername(String username) {
         try {
             User user = userService.findByUsername(username);

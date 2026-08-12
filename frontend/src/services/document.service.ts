@@ -1,4 +1,5 @@
 // frontend/src/services/document.service.ts
+
 import api from './api';
 
 export interface Document {
@@ -54,10 +55,9 @@ export const documentService = {
         return response.data.data;
     },
 
-    // 🔥 CORRECTION ICI : URL changée vers /documents/ordres-mission
+    // 🔥 Pour les ordres de mission
     async createDocument(document: FormData): Promise<Document> {
         console.log('📤 createDocument (Ordre de mission)');
-        // Important : on envoie vers le nouvel endpoint qui gère le MultipartFile
         const response = await api.post<ApiResponse<Document>>('/documents/ordres-mission', document, {
             headers: {
                 'Content-Type': 'multipart/form-data',
@@ -67,11 +67,34 @@ export const documentService = {
         return response.data.data;
     },
 
+    // 🔥 NOUVEAU : Pour les courriers arrivés et autres documents génériques
+    async createGenericDocument(document: FormData): Promise<Document> {
+        console.log('📤 createGenericDocument');
+        const response = await api.post<ApiResponse<Document>>('/documents/creer', document, {
+            headers: {
+                'Content-Type': 'multipart/form-data',
+            },
+        });
+        console.log('✅ Document créé:', response.data.data);
+        return response.data.data;
+    },
+
+    // 🔥 Pour les lettres d'invitation
+    async createLettreInvitation(document: FormData): Promise<Document> {
+        console.log('📤 createLettreInvitation');
+        const response = await api.post<ApiResponse<Document>>('/documents/lettres-invitation', document, {
+            headers: {
+                'Content-Type': 'multipart/form-data',
+            },
+        });
+        console.log('✅ Lettre d\'invitation créée:', response.data.data);
+        return response.data.data;
+    },
+
     async updateDocument(id: number, document: FormData): Promise<Document> {
         console.log('========================================');
         console.log('📤 updateDocument - ID:', id);
 
-        // 🔥 Afficher TOUS les champs du FormData
         console.log('📤 Contenu du FormData:');
         for (const pair of document.entries()) {
             console.log('  -', pair[0], '=', pair[1]);
@@ -95,8 +118,9 @@ export const documentService = {
         await api.delete(`/documents/${id}`);
     },
 
-    async soumettreWorkflow(id: number): Promise<Document> {
-        const response = await api.post<ApiResponse<Document>>(`/documents/${id}/soumettre-workflow`);
+    async soumettreWorkflow(id: number, destinataires?: string[]): Promise<Document> {
+        const payload = destinataires ? { destinataires } : {};
+        const response = await api.post<ApiResponse<Document>>(`/documents/${id}/soumettre-workflow`, payload);
         return response.data.data;
     },
 
@@ -156,6 +180,12 @@ export const documentService = {
 
     async getHistorique(id: number): Promise<any[]> {
         const response = await api.get<ApiResponse<any[]>>(`/documents/${id}/historique`);
+        return response.data.data;
+    },
+
+    // 🔥 Méthode pour soumettre avec les emails saisis dans le modal
+    async soumettreWorkflowWithEmails(id: number, emails: Record<string, string>): Promise<Document> {
+        const response = await api.post<ApiResponse<Document>>(`/documents/${id}/soumettre-workflow`, emails);
         return response.data.data;
     }
 };

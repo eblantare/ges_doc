@@ -1,3 +1,5 @@
+// frontend/src/components/Courrier/TraitementModal.tsx
+
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { CourierArrive, TraitementData } from './types';
@@ -16,33 +18,109 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
     const userRoles = user?.roles || [];
 
     // ============================================
-    // DÉTECTION DES RÔLES
+    // DÉTECTION DES RÔLES - VERSION GÉNÉRIQUE
     // ============================================
     let isSecretariat = false;
     let isCoordinateur = false;
+    let isAdmin = false;
+
+    console.log('🔍 TraitementModal - Rôles bruts:', userRoles);
+
+    const isSecretaryRole = (roleStr: string): boolean => {
+        const roleUpper = roleStr.toUpperCase().trim();
+        const secretaryPatterns = ['SECR', 'SECRET', 'SECRETARIAT', 'SECRETARY', 'SP', 'SR', 'SER', 'S'];
+        for (const pattern of secretaryPatterns) {
+            if (roleUpper === pattern || roleUpper === 'ROLE_' + pattern || roleUpper.includes(pattern)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const isCoordinatorRole = (roleStr: string): boolean => {
+        const roleUpper = roleStr.toUpperCase().trim();
+        const coordinatorPatterns = ['COORD', 'COORDINATEUR', 'COORDONATEUR', 'COORDONNATEUR', 'COORD'];
+        for (const pattern of coordinatorPatterns) {
+            if (roleUpper === pattern || roleUpper === 'ROLE_' + pattern || roleUpper.includes(pattern)) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const isAdminRole = (roleStr: string): boolean => {
+        const roleUpper = roleStr.toUpperCase().trim();
+        return roleUpper === 'ADMIN' || roleUpper === 'ROLE_ADMIN' || roleUpper.includes('ADMIN');
+    };
 
     userRoles.forEach(role => {
         if (role) {
             const roleStr = String(role).toUpperCase().trim();
-            if (roleStr === 'SECR' || roleStr.includes('SECR') || roleStr.includes('SECRETARIAT')) {
+            console.log('🔍 TraitementModal - Rôle détecté:', roleStr);
+
+            if (isAdminRole(roleStr)) {
+                isAdmin = true;
                 isSecretariat = true;
+                isCoordinateur = true;
             }
-            if (roleStr === 'COORD' || roleStr.includes('COORD') || roleStr.includes('COORDINATEUR') || roleStr.includes('COORDONATEUR')) {
+
+            if (isSecretaryRole(roleStr)) {
+                isSecretariat = true;
+                console.log('✅ Rôle SECRÉTARIAT détecté via pattern!');
+            }
+
+            if (isCoordinatorRole(roleStr)) {
                 isCoordinateur = true;
             }
         }
     });
 
-    if (!isSecretariat && !isCoordinateur && user) {
+    if (!isSecretariat && !isCoordinateur && !isAdmin && user) {
         const userAny = user as { role?: string };
         if (userAny.role) {
             const roleStr = String(userAny.role).toUpperCase().trim();
-            if (roleStr === 'SECR') isSecretariat = true;
-            if (roleStr === 'COORD') isCoordinateur = true;
+            console.log('🔍 Rôle via user.role:', roleStr);
+
+            if (isAdminRole(roleStr)) {
+                isAdmin = true;
+                isSecretariat = true;
+                isCoordinateur = true;
+            }
+            if (isSecretaryRole(roleStr)) {
+                isSecretariat = true;
+            }
+            if (isCoordinatorRole(roleStr)) {
+                isCoordinateur = true;
+            }
         }
     }
 
-    console.log('👤 RÔLES DÉTECTÉS:', { isSecretariat, isCoordinateur });
+    if (user) {
+        const allRoles = user.roles || [];
+        const roleNames = allRoles.map((r: any) => String(r).toUpperCase());
+        console.log('🔍 Tous les noms de rôles:', roleNames);
+
+        if (roleNames.some(r => isAdminRole(r))) {
+            isAdmin = true;
+            isSecretariat = true;
+            isCoordinateur = true;
+        }
+
+        if (roleNames.some(r => isSecretaryRole(r))) {
+            isSecretariat = true;
+        }
+
+        if (roleNames.some(r => isCoordinatorRole(r))) {
+            isCoordinateur = true;
+        }
+    }
+
+    if (isAdmin) {
+        isSecretariat = true;
+        isCoordinateur = true;
+    }
+
+    console.log('👤 RÔLES DÉTECTÉS DANS TraitementModal:', { isSecretariat, isCoordinateur, isAdmin });
 
     // ============================================
     // ÉTATS
@@ -67,13 +145,10 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
     const [isArchive, setIsArchive] = useState(false);
     const [isRejete, setIsRejete] = useState(false);
 
-    // États pour les actions du coordinateur
     const [showRetourFields, setShowRetourFields] = useState(false);
     const [motifRetour, setMotifRetour] = useState('');
     const [showRejetFields, setShowRejetFields] = useState(false);
     const [motifRejet, setMotifRejet] = useState('');
-
-    // États pour les actions du secrétariat
     const [showTransfertFields, setShowTransfertFields] = useState(false);
     const [destinataire, setDestinataire] = useState('');
 
@@ -90,6 +165,42 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
     ];
 
     // ============================================
+    // 🔥 RÉINITIALISATION DU FORMULAIRE À L'OUVERTURE
+    // ============================================
+    useEffect(() => {
+        if (!isOpen || !courier) return;
+
+        console.log('🔄 Réinitialisation du formulaire pour le courrier:', courier.id);
+
+        // Réinitialiser toutes les données
+        setFormData({
+            arriveLe: courier.dateArrivee || new Date().toISOString().split('T')[0],
+            numeroAffecte: '',
+            resume: '',
+            affecteA: '',
+            instructions: [],
+            commentaire: '',
+            dateLome: new Date().toISOString().split('T')[0],
+            signature: ''
+        });
+        setMotifRetour('');
+        setMotifRejet('');
+        setDestinataire('');
+        setShowRetourFields(false);
+        setShowRejetFields(false);
+        setShowTransfertFields(false);
+        setIsInitialized(false);
+        setSecretariatSubmitted(false);
+        setCoordinateurSubmitted(false);
+        setIsRetourne(false);
+        setIsValide(false);
+        setIsTransfere(false);
+        setIsArchive(false);
+        setIsRejete(false);
+        setShowSignaturePad(false);
+    }, [isOpen, courier]);
+
+    // ============================================
     // CHARGEMENT DES DONNÉES
     // ============================================
     useEffect(() => {
@@ -98,26 +209,92 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
 
         const loadData = async () => {
             try {
-                console.log('📋 CHARGEMENT DES DONNÉES');
+                console.log('📋 CHARGEMENT DES DONNÉES pour le courrier:', courier.id);
                 const doc = await documentService.getDocumentById(courier.id);
                 console.log('📋 Document chargé - statut:', doc.etat);
 
-                let traitementData = null;
+                let traitementData: TraitementData | null = null;
                 if (doc.contenu) {
                     try {
-                        const parsed = JSON.parse(doc.contenu);
-                        if (parsed.arriveLe || parsed.numeroAffecte || parsed.resume || parsed.affecteA || parsed.signature) {
-                            traitementData = parsed;
+                        console.log('📋 Contenu brut:', doc.contenu);
+
+                        let parsed: any = null;
+                        const trimmedContent = doc.contenu.trim();
+
+                        if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
+                            parsed = JSON.parse(doc.contenu);
+                            console.log('📋 Contenu parsé en JSON:', parsed);
+
+                            if (parsed && typeof parsed === 'object') {
+                                if (parsed.contenu && typeof parsed.contenu === 'string') {
+                                    try {
+                                        const nestedParsed = JSON.parse(parsed.contenu);
+                                        traitementData = { ...parsed, ...nestedParsed } as TraitementData;
+                                        console.log('📋 Contenu imbriqué parsé:', traitementData);
+                                    } catch {
+                                        traitementData = parsed as TraitementData;
+                                    }
+                                } else {
+                                    traitementData = parsed as TraitementData;
+                                }
+                            }
+                        } else if (trimmedContent.startsWith('<')) {
+                            const parser = new DOMParser();
+                            const htmlDoc = parser.parseFromString(doc.contenu, 'text/html');
+                            const paragraphs = htmlDoc.querySelectorAll('p');
+                            const data: Record<string, string> = {};
+                            paragraphs.forEach(p => {
+                                const text = p.textContent || '';
+                                if (text.includes('Expéditeur:')) {
+                                    data.expediteur = text.replace('Expéditeur:', '').trim();
+                                } else if (text.includes('N° correspondance:')) {
+                                    data.numeroCorrespondance = text.replace('N° correspondance:', '').trim();
+                                } else if (text.includes('Objet:')) {
+                                    data.objet = text.replace('Objet:', '').trim();
+                                } else if (text.includes('Service:')) {
+                                    data.serviceDestinataire = text.replace('Service:', '').trim();
+                                }
+                            });
+                            traitementData = {
+                                arriveLe: data.arriveLe || '',
+                                numeroAffecte: data.numeroAffecte || '',
+                                resume: data.resume || '',
+                                affecteA: data.affecteA || '',
+                                instructions: [],
+                                commentaire: data.commentaire || '',
+                                dateLome: data.dateLome || '',
+                                signature: data.signature || ''
+                            } as TraitementData;
+                        }
+
+                        if (traitementData && (traitementData.arriveLe || traitementData.numeroAffecte || traitementData.resume || traitementData.affecteA || traitementData.signature)) {
                             console.log('📋 Traitement trouvé:', traitementData);
+                            setFormData(prev => ({
+                                ...prev,
+                                arriveLe: traitementData!.arriveLe || prev.arriveLe,
+                                numeroAffecte: traitementData!.numeroAffecte || prev.numeroAffecte,
+                                resume: traitementData!.resume || prev.resume,
+                                affecteA: traitementData!.affecteA || prev.affecteA,
+                                instructions: traitementData!.instructions || prev.instructions || [],
+                                commentaire: traitementData!.commentaire || prev.commentaire,
+                                dateLome: traitementData!.dateLome || prev.dateLome,
+                                signature: traitementData!.signature || prev.signature
+                            }));
+
+                            if (traitementData.motifRetour) setMotifRetour(traitementData.motifRetour);
+                            if (traitementData.motifRejet) setMotifRejet(traitementData.motifRejet);
+                            if (traitementData.destinataire) setDestinataire(traitementData.destinataire);
+                        } else {
+                            console.log('📋 Aucun traitement trouvé dans le contenu');
                         }
                     } catch (e) {
+                        console.error('📋 Erreur parsing contenu:', e);
                         console.log('📋 Contenu non parsable');
                     }
                 }
 
                 const statut = doc.etat?.toUpperCase() || 'BROUILLON';
 
-                // 🔥 Vérifications des statuts
                 const isSoumis = statut === 'SOUMIS' || statut === 'EN_ATTENTE';
                 const isValideStatut = statut === 'VALIDE';
                 const isRetourneStatut = statut === 'RETOURNE';
@@ -128,22 +305,18 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 const hasSecretariatSubmitted = isSoumis || isValideStatut || isRetourneStatut || isRejeteStatut;
                 const hasCoordinateurSubmitted = isValideStatut || isRejeteStatut;
 
-                if (traitementData) {
-                    setFormData(traitementData);
-                    if (traitementData.motifRetour) setMotifRetour(traitementData.motifRetour);
-                    if (traitementData.motifRejet) setMotifRejet(traitementData.motifRejet);
-                    if (traitementData.destinataire) setDestinataire(traitementData.destinataire);
-                } else {
-                    setFormData({
-                        arriveLe: courier.dateArrivee || new Date().toISOString().split('T')[0],
-                        numeroAffecte: '',
-                        resume: '',
-                        affecteA: '',
-                        instructions: [],
-                        commentaire: '',
-                        dateLome: new Date().toISOString().split('T')[0],
-                        signature: ''
-                    });
+                if (!traitementData) {
+                    setFormData(prev => ({
+                        ...prev,
+                        arriveLe: prev.arriveLe || courier.dateArrivee || new Date().toISOString().split('T')[0],
+                        numeroAffecte: prev.numeroAffecte || '',
+                        resume: prev.resume || '',
+                        affecteA: prev.affecteA || '',
+                        instructions: prev.instructions || [],
+                        commentaire: prev.commentaire || '',
+                        dateLome: prev.dateLome || new Date().toISOString().split('T')[0],
+                        signature: prev.signature || ''
+                    }));
                 }
 
                 setSecretariatSubmitted(hasSecretariatSubmitted);
@@ -171,10 +344,8 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         loadData();
     }, [isOpen, courier, isInitialized]);
 
-    // 🔥 Correction de l'ESLint - utilisation d'un callback pour éviter le setState direct
     useEffect(() => {
         if (!isOpen) {
-            // Utiliser une fonction callback pour éviter l'erreur ESLint
             const resetState = () => {
                 setIsInitialized(false);
             };
@@ -190,18 +361,18 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         const secretariatFields = ['arriveLe', 'numeroAffecte', 'resume'];
         const coordinateurFields = ['affecteA', 'commentaire', 'dateLome'];
 
-        // 🔥 Le secrétariat peut modifier si le document est BROUILLON ou RETOURNE
-        const canSecretariatModify = isSecretariat && (!secretariatSubmitted || isRetourne);
+        const canSecretariatModify = (isSecretariat || isAdmin) && (!secretariatSubmitted || isRetourne);
 
         if (secretariatFields.includes(name) && !canSecretariatModify) return;
-        if (coordinateurFields.includes(name) && isSecretariat) return;
+        if (coordinateurFields.includes(name) && !isCoordinateur && !isAdmin) return;
         if (coordinateurFields.includes(name) && coordinateurSubmitted) return;
 
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
     const handleInstructionToggle = (instruction: string) => {
-        if (!isCoordinateur || coordinateurSubmitted) return;
+        if (!isCoordinateur && !isAdmin) return;
+        if (coordinateurSubmitted) return;
         setFormData(prev => ({
             ...prev,
             instructions: prev.instructions.includes(instruction)
@@ -211,15 +382,39 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
     };
 
     const handleSignatureSave = (data: string) => {
-        if (!isCoordinateur || coordinateurSubmitted) return;
+        if (!isCoordinateur && !isAdmin) return;
+        if (coordinateurSubmitted) return;
         console.log('✏️ Signature sauvegardée');
         setFormData(prev => ({ ...prev, signature: data }));
         setShowSignaturePad(false);
     };
 
     // ============================================
-// SOUMISSION SECRÉTARIAT
-// ============================================
+    // FONCTION UTILITAIRE POUR ENVOYER LES DONNÉES
+    // ============================================
+    const buildAndSendUpdate = async (etat: string, dataToSend: any): Promise<void> => {
+        const jsonData = {
+            titre: courier?.objet || 'Courrier',
+            description: `${courier?.expediteur} - ${courier?.numeroCorrespondance}`,
+            contenu: JSON.stringify(dataToSend, null, 2),
+            categorie: 'COURRIER_ARRIVE',
+            motCle: courier?.numeroCorrespondance || '',
+            etat: etat
+        };
+
+        const formDataToSend = new FormData();
+        formDataToSend.append('data', JSON.stringify(jsonData));
+
+        console.log('📤 Envoi du statut:', etat);
+        console.log('📤 JSON envoyé:', JSON.stringify(jsonData, null, 2));
+
+        await documentService.updateDocument(courier!.id, formDataToSend);
+        console.log('✅ Document mis à jour - statut:', etat);
+    };
+
+    // ============================================
+    // SOUMISSION SECRÉTARIAT
+    // ============================================
     const handleSubmitSecretariat = async () => {
         if (secretariatSubmitted && !isRetourne) {
             alert('⚠️ Déjà soumis.');
@@ -236,37 +431,36 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
             console.log('📤 Est un retour?', isRetourne);
             console.log('========================================');
 
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 _action: 'SOUMISSION_SECRETARIAT'
             };
 
+            const jsonData = {
+                titre: courier?.objet || 'Courrier',
+                description: `${courier?.expediteur} - ${courier?.numeroCorrespondance}`,
+                contenu: JSON.stringify(dataToSend, null, 2),
+                categorie: 'COURRIER_ARRIVE',
+                motCle: courier?.numeroCorrespondance || '',
+                etat: 'SOUMIS'
+            };
+
             const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'SOUMIS');
+            formDataToSend.append('data', JSON.stringify(jsonData));
 
             console.log('📤 Envoi du statut: SOUMIS');
-            console.log('📤 Flag action: SOUMISSION_SECRETARIAT');
+            console.log('📤 JSON envoyé:', JSON.stringify(jsonData, null, 2));
 
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document mis à jour - nouveau statut:', updatedDoc.etat);
+            await documentService.updateDocument(courier!.id, formDataToSend);
 
-            if (updatedDoc.etat === 'SOUMIS') {
-                setSecretariatSubmitted(true);
-                setIsRetourne(false);
-                // 🔥 Passer les données avec le flag à onSave
-                onSave(dataToSend as TraitementData);
-                alert(isRetourne ? '✅ Document corrigé et resoumis au coordinateur !' : '✅ Secrétariat soumis ! Statut: SOUMIS');
-            } else {
-                alert('⚠️ Le statut n\'a pas pu être mis à jour.');
-            }
+            setSecretariatSubmitted(true);
+            setIsRetourne(false);
 
-            setIsInitialized(false);
+            onSave(dataToSend as TraitementData);
+
+            alert(isRetourne ? '✅ Document corrigé et resoumis au coordinateur !' : '✅ Secrétariat soumis ! Statut: SOUMIS');
+
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -274,9 +468,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-// ============================================
-// SOUMISSION COORDONATEUR - VALIDATION
-// ============================================
+    // ============================================
+    // SOUMISSION COORDONATEUR - VALIDATION
+    // ============================================
     const handleSubmitCoordinateur = async () => {
         if (coordinateurSubmitted) {
             alert('⚠️ Déjà soumis.');
@@ -292,9 +486,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
 
         try {
-            console.log('📤 SOUMISSION COORDONATEUR - VALIDATION');
-
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 motifRetour: undefined,
@@ -302,27 +493,14 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 _action: 'VALIDATION_COORDONATEUR'
             };
 
-            const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'VALIDE');
-
-            console.log('📤 Envoi du statut: VALIDE');
-            console.log('📤 Flag action: VALIDATION_COORDONATEUR');
-
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document mis à jour - nouveau statut:', updatedDoc.etat);
+            await buildAndSendUpdate('VALIDE', dataToSend);
 
             setCoordinateurSubmitted(true);
             setIsValide(true);
-            // 🔥 Passer les données avec le flag à onSave
             onSave(dataToSend as TraitementData);
             alert('✅ Document validé ! Statut: VALIDE');
 
-            setIsInitialized(false);
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -330,9 +508,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-// ============================================
-// ACTION RETOURNER - Coordinateur
-// ============================================
+    // ============================================
+    // ACTION RETOURNER - Coordinateur
+    // ============================================
     const handleRetourner = async () => {
         if (coordinateurSubmitted) {
             alert('⚠️ Déjà soumis.');
@@ -348,10 +526,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
 
         try {
-            console.log('📤 RETOURNER DOCUMENT');
-            console.log('📤 Motif:', motifRetour);
-
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 motifRetour: motifRetour,
@@ -359,18 +533,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 _action: 'RETOURNER_DOCUMENT'
             };
 
-            const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'RETOURNE');
-
-            console.log('📤 Envoi du statut: RETOURNE');
-
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document retourné - nouveau statut:', updatedDoc.etat);
+            await buildAndSendUpdate('RETOURNE', dataToSend);
 
             setSecretariatSubmitted(false);
             setCoordinateurSubmitted(false);
@@ -381,7 +544,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
             onSave(dataToSend as TraitementData);
             alert('↩️ Document retourné au secrétariat pour correction !');
 
-            setIsInitialized(false);
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -389,9 +552,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-// ============================================
-// ACTION REJETER - Coordinateur
-// ============================================
+    // ============================================
+    // ACTION REJETER - Coordinateur
+    // ============================================
     const handleRejeter = async () => {
         if (coordinateurSubmitted) {
             alert('⚠️ Déjà soumis.');
@@ -407,10 +570,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
 
         try {
-            console.log('📤 REJETER DOCUMENT');
-            console.log('📤 Motif:', motifRejet);
-
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 motifRejet: motifRejet,
@@ -418,18 +577,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 _action: 'REJETER_DOCUMENT'
             };
 
-            const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'REJETE');
-
-            console.log('📤 Envoi du statut: REJETE');
-
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document rejeté - nouveau statut:', updatedDoc.etat);
+            await buildAndSendUpdate('REJETE', dataToSend);
 
             setCoordinateurSubmitted(true);
             setIsRejete(true);
@@ -439,7 +587,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
             onSave(dataToSend as TraitementData);
             alert('❌ Document rejeté définitivement !');
 
-            setIsInitialized(false);
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -447,9 +595,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-// ============================================
-// ACTION TRANSFÉRER - Secrétariat
-// ============================================
+    // ============================================
+    // ACTION TRANSFÉRER - Secrétariat
+    // ============================================
     const handleTransferer = async () => {
         if (!isValide) {
             alert('❌ Le document doit être validé avant d\'être transféré.');
@@ -461,10 +609,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
 
         try {
-            console.log('📤 TRANSFÉRER DOCUMENT');
-            console.log('📤 Destinataire:', destinataire);
-
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 destinataire: destinataire,
@@ -472,18 +616,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 _action: 'TRANSFERER_DOCUMENT'
             };
 
-            const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'TRANSFERE');
-
-            console.log('📤 Envoi du statut: TRANSFERE');
-
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document transféré - nouveau statut:', updatedDoc.etat);
+            await buildAndSendUpdate('TRANSFERE', dataToSend);
 
             setIsTransfere(true);
             setShowTransfertFields(false);
@@ -491,7 +624,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
             onSave(dataToSend as TraitementData);
             alert(`📤 Document transféré à ${destinataire} !`);
 
-            setIsInitialized(false);
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -499,9 +632,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-// ============================================
-// ACTION ARCHIVER - Secrétariat
-// ============================================
+    // ============================================
+    // ACTION ARCHIVER - Secrétariat
+    // ============================================
     const handleArchiver = async () => {
         if (!isValide && !isTransfere) {
             alert('❌ Le document doit être validé avant d\'être archivé.');
@@ -513,34 +646,20 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
 
         try {
-            console.log('📦 ARCHIVER DOCUMENT');
-
-            // 🔥 Créer les données avec le flag
             const dataToSend = {
                 ...formData,
                 dateArchivage: new Date().toISOString(),
                 _action: 'ARCHIVER_DOCUMENT'
             };
 
-            const formDataToSend = new FormData();
-            formDataToSend.append('titre', courier?.objet || 'Courrier');
-            formDataToSend.append('description', `${courier?.expediteur} - ${courier?.numeroCorrespondance}`);
-            formDataToSend.append('contenu', JSON.stringify(dataToSend, null, 2));
-            formDataToSend.append('categorie', 'COURRIER_ARRIVE');
-            formDataToSend.append('motCle', courier?.numeroCorrespondance || '');
-            formDataToSend.append('etat', 'ARCHIVE');
-
-            console.log('📤 Envoi du statut: ARCHIVE');
-
-            const updatedDoc = await documentService.updateDocument(courier!.id, formDataToSend);
-            console.log('✅ Document archivé - nouveau statut:', updatedDoc.etat);
+            await buildAndSendUpdate('ARCHIVE', dataToSend);
 
             setIsArchive(true);
 
             onSave(dataToSend as TraitementData);
             alert('📦 Document archivé avec succès !');
 
-            setIsInitialized(false);
+            onClose();
 
         } catch (error) {
             console.error('❌ Erreur:', error);
@@ -548,45 +667,23 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
         }
     };
 
-
-
-
-
-
-
-
-
-
-
     if (!isOpen || !courier) return null;
 
     // ============================================
     // RÈGLES D'AFFICHAGE
     // ============================================
-    // 🔥 Le secrétariat peut modifier si le document est BROUILLON ou RETOURNE
-    const secretariatDisabled = isCoordinateur || (secretariatSubmitted && !isRetourne);
+    const secretariatDisabled = (!isSecretariat && !isAdmin) || (secretariatSubmitted && !isRetourne);
+    const coordinateurDisabled = (!isCoordinateur && !isAdmin) || coordinateurSubmitted || !secretariatSubmitted || isRetourne || isValide || isRejete || isTransfere || isArchive;
+    const showSecretariatSubmit = (isSecretariat || isAdmin) && (!secretariatSubmitted || isRetourne);
+    const showCoordinateurSubmit = (isCoordinateur || isAdmin) && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide;
+    const canCoordinateurAct = (isCoordinateur || isAdmin) && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide;
+    const canTransferer = (isSecretariat || isAdmin) && isValide && !isTransfere && !isArchive;
+    const canArchiver = (isSecretariat || isAdmin) && isValide && !isArchive;
 
-    // 🔥 Le coordinateur peut agir si le document est SOUMIS et non encore traité
-    const coordinateurDisabled = isSecretariat || coordinateurSubmitted || !secretariatSubmitted || isRetourne || isValide || isRejete || isTransfere || isArchive;
-
-    // 🔥 Le secrétariat peut soumettre si BROUILLON ou RETOURNE
-    const showSecretariatSubmit = isSecretariat && (!secretariatSubmitted || isRetourne);
-
-    // 🔥 Le coordinateur peut valider si SOUMIS et non traité
-    const showCoordinateurSubmit = isCoordinateur && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide;
-
-    // 🔥 Le coordinateur peut agir (valider, retourner, rejeter)
-    const canCoordinateurAct = isCoordinateur && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide;
-
-    // 🔥 Le secrétariat peut transférer si le document est validé et non encore transféré
-    const canTransferer = isSecretariat && isValide && !isTransfere && !isArchive;
-
-    // 🔥 Le secrétariat peut archiver si le document est validé et déjà transféré
-    const canArchiver = isSecretariat && isValide && !isArchive;
-
-    console.log('🔍 AFFICHAGE FINAL:');
+    console.log('🔍 AFFICHAGE FINAL (TraitementModal):');
     console.log('  - isSecretariat:', isSecretariat);
     console.log('  - isCoordinateur:', isCoordinateur);
+    console.log('  - isAdmin:', isAdmin);
     console.log('  - secretariatSubmitted:', secretariatSubmitted);
     console.log('  - coordinateurSubmitted:', coordinateurSubmitted);
     console.log('  - isRetourne:', isRetourne);
@@ -594,6 +691,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
     console.log('  - isTransfere:', isTransfere);
     console.log('  - isArchive:', isArchive);
     console.log('  - isRejete:', isRejete);
+    console.log('  - showSecretariatSubmit:', showSecretariatSubmit);
+    console.log('  - showCoordinateurSubmit:', showCoordinateurSubmit);
+    console.log('  - canCoordinateurAct:', canCoordinateurAct);
     console.log('  - canTransferer:', canTransferer);
     console.log('  - canArchiver:', canArchiver);
 
@@ -635,8 +735,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                     <div className="text-center mt-4">
                         <h2 className="text-xl font-bold text-gray-900">FICHE DE TRAITEMENT DU COURRIER</h2>
                         <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
-                            {isSecretariat && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">🔵 Mode Secrétariat</span>}
-                            {isCoordinateur && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">🟣 Mode Coordinateur</span>}
+                            {isAdmin && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">👑 Mode Administrateur</span>}
+                            {isSecretariat && !isAdmin && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">🔵 Mode Secrétariat</span>}
+                            {isCoordinateur && !isAdmin && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">🟣 Mode Coordinateur</span>}
                             {secretariatSubmitted && !isRetourne && !isValide && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">⏳ En attente</span>}
                             {isRetourne && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">↩️ Retourné pour correction</span>}
                             {isValide && <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">✅ Validé</span>}
@@ -648,23 +749,23 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                 </div>
 
                 <div className="p-6 space-y-4">
-
                     {/* SECTION SECRETARIAT */}
                     <div className={`rounded-xl p-4 ${secretariatDisabled && !isRetourne ? 'bg-gray-100' : isRetourne ? 'bg-orange-50 border border-orange-300' : 'bg-blue-50 border border-blue-200'}`}>
                         <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-semibold text-gray-700">📋 SECTION SECRÉTARIAT</h3>
-                                {secretariatDisabled && !isRetourne && <span className="text-xs text-gray-500">(Lecture seule)</span>}
+                                {isAdmin && <span className="text-xs text-red-600 font-medium">👑 Accès ADMIN</span>}
+                                {secretariatDisabled && !isRetourne && !isAdmin && <span className="text-xs text-gray-500">(Lecture seule)</span>}
                                 {isRetourne && <span className="text-xs text-orange-600 font-medium">✏️ Correction requise</span>}
                                 {secretariatSubmitted && !isRetourne && !isValide && <span className="text-xs text-yellow-600 font-medium">⏳ En attente</span>}
                                 {isValide && <span className="text-xs text-green-600 font-medium">✅ Validé</span>}
                                 {isTransfere && <span className="text-xs text-blue-600 font-medium">📤 Transféré</span>}
                                 {isArchive && <span className="text-xs text-gray-600 font-medium">📦 Archivé</span>}
                             </div>
-                            {isSecretariat && !secretariatSubmitted && !isRetourne && <span className="text-xs text-blue-600 font-medium">À remplir</span>}
-                            {isSecretariat && isRetourne && <span className="text-xs text-orange-600 font-medium">↩️ Corriger et resoumettre</span>}
-                            {isCoordinateur && !secretariatSubmitted && <span className="text-xs text-orange-600 font-medium">⏳ En attente</span>}
-                            {isCoordinateur && secretariatSubmitted && !isRetourne && <span className="text-xs text-green-600 font-medium">✓ Soumis</span>}
+                            {(isSecretariat || isAdmin) && !secretariatSubmitted && !isRetourne && <span className="text-xs text-blue-600 font-medium">À remplir</span>}
+                            {(isSecretariat || isAdmin) && isRetourne && <span className="text-xs text-orange-600 font-medium">↩️ Corriger et resoumettre</span>}
+                            {isCoordinateur && !isAdmin && !secretariatSubmitted && <span className="text-xs text-orange-600 font-medium">⏳ En attente</span>}
+                            {isCoordinateur && !isAdmin && secretariatSubmitted && !isRetourne && <span className="text-xs text-green-600 font-medium">✓ Soumis</span>}
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -679,8 +780,8 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                     name="arriveLe"
                                     value={formData.arriveLe}
                                     onChange={handleChange}
-                                    disabled={secretariatDisabled && !isRetourne}
-                                    className={`w-full px-3 py-1 border rounded ${secretariatDisabled && !isRetourne ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                    disabled={secretariatDisabled && !isRetourne && !isAdmin}
+                                    className={`w-full px-3 py-1 border rounded ${secretariatDisabled && !isRetourne && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                                 />
                             </div>
                             <div>
@@ -690,9 +791,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                     name="numeroAffecte"
                                     value={formData.numeroAffecte}
                                     onChange={handleChange}
-                                    disabled={secretariatDisabled && !isRetourne}
+                                    disabled={secretariatDisabled && !isRetourne && !isAdmin}
                                     placeholder="N° d'affectation"
-                                    className={`w-full px-3 py-1 border rounded ${secretariatDisabled && !isRetourne ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                    className={`w-full px-3 py-1 border rounded ${secretariatDisabled && !isRetourne && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                                 />
                             </div>
                             <div>
@@ -707,14 +808,13 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                 name="resume"
                                 value={formData.resume}
                                 onChange={handleChange}
-                                disabled={secretariatDisabled && !isRetourne}
+                                disabled={secretariatDisabled && !isRetourne && !isAdmin}
                                 rows={3}
                                 placeholder="Résumé du contenu du courrier..."
-                                className={`w-full px-4 py-2.5 border rounded-xl ${secretariatDisabled && !isRetourne ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                className={`w-full px-4 py-2.5 border rounded-xl ${secretariatDisabled && !isRetourne && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                             />
                         </div>
 
-                        {/* 🔥 BOUTON SOUMETTRE - Pour BROUILLON et RETOURNE */}
                         {showSecretariatSubmit && (
                             <div className="mt-3 flex justify-end">
                                 <button onClick={handleSubmitSecretariat} className={`px-6 py-2.5 text-white font-medium rounded-xl flex items-center gap-2 ${isRetourne ? 'bg-orange-600 hover:bg-orange-700' : 'bg-blue-600 hover:bg-blue-700'}`}>
@@ -728,19 +828,20 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                     </div>
 
                     {/* SECTION COORDONNATEUR */}
-                    <div className={`rounded-xl p-4 ${coordinateurDisabled ? 'bg-gray-100' : 'bg-purple-50 border border-purple-200'}`}>
+                    <div className={`rounded-xl p-4 ${coordinateurDisabled && !isAdmin ? 'bg-gray-100' : 'bg-purple-50 border border-purple-200'}`}>
                         <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center gap-2">
                                 <h3 className="text-sm font-semibold text-gray-700">✍️ SECTION COORDONNATEUR</h3>
-                                {coordinateurDisabled && <span className="text-xs text-gray-500">(Lecture seule)</span>}
+                                {isAdmin && <span className="text-xs text-red-600 font-medium">👑 Accès ADMIN</span>}
+                                {coordinateurDisabled && !isAdmin && <span className="text-xs text-gray-500">(Lecture seule)</span>}
                                 {coordinateurSubmitted && <span className="text-xs text-green-600 font-medium">✓ Traité</span>}
                             </div>
-                            {isCoordinateur && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide && <span className="text-xs text-purple-600 font-medium">À traiter</span>}
-                            {isCoordinateur && !secretariatSubmitted && <span className="text-xs text-orange-600 font-medium">⏳ En attente du secrétariat</span>}
-                            {isCoordinateur && isRetourne && <span className="text-xs text-orange-600 font-medium">⏳ En attente de correction</span>}
-                            {isCoordinateur && isValide && <span className="text-xs text-green-600 font-medium">✅ Document validé</span>}
-                            {isSecretariat && coordinateurSubmitted && <span className="text-xs text-green-600 font-medium">✓ Traité</span>}
-                            {isSecretariat && isValide && <span className="text-xs text-green-600 font-medium">✅ Document validé</span>}
+                            {(isCoordinateur || isAdmin) && !coordinateurSubmitted && secretariatSubmitted && !isRetourne && !isValide && <span className="text-xs text-purple-600 font-medium">À traiter</span>}
+                            {(isCoordinateur || isAdmin) && !secretariatSubmitted && <span className="text-xs text-orange-600 font-medium">⏳ En attente du secrétariat</span>}
+                            {(isCoordinateur || isAdmin) && isRetourne && <span className="text-xs text-orange-600 font-medium">⏳ En attente de correction</span>}
+                            {(isCoordinateur || isAdmin) && isValide && <span className="text-xs text-green-600 font-medium">✅ Document validé</span>}
+                            {isSecretariat && !isAdmin && coordinateurSubmitted && <span className="text-xs text-green-600 font-medium">✓ Traité</span>}
+                            {isSecretariat && !isAdmin && isValide && <span className="text-xs text-green-600 font-medium">✅ Document validé</span>}
                         </div>
 
                         <div className="mb-4">
@@ -750,9 +851,9 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                 name="affecteA"
                                 value={formData.affecteA}
                                 onChange={handleChange}
-                                disabled={coordinateurDisabled}
+                                disabled={coordinateurDisabled && !isAdmin}
                                 placeholder="Nom du responsable"
-                                className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                             />
                         </div>
 
@@ -760,15 +861,15 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                             <label className="block text-sm font-medium text-gray-700 mb-2">Pour :</label>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                                 {instructionOptions.map((instruction) => (
-                                    <label key={instruction} className={`flex items-center space-x-2 ${coordinateurDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
+                                    <label key={instruction} className={`flex items-center space-x-2 ${coordinateurDisabled && !isAdmin ? 'cursor-not-allowed' : 'cursor-pointer'}`}>
                                         <input
                                             type="checkbox"
                                             checked={formData.instructions.includes(instruction)}
                                             onChange={() => handleInstructionToggle(instruction)}
-                                            disabled={coordinateurDisabled}
-                                            className={`w-4 h-4 rounded ${coordinateurDisabled ? 'cursor-not-allowed' : 'cursor-pointer'}`}
+                                            disabled={coordinateurDisabled && !isAdmin}
+                                            className={`w-4 h-4 rounded ${coordinateurDisabled && !isAdmin ? 'cursor-not-allowed' : 'cursor-pointer'}`}
                                         />
-                                        <span className={`text-sm ${coordinateurDisabled ? 'text-gray-500' : 'text-gray-700'}`}>{instruction}</span>
+                                        <span className={`text-sm ${coordinateurDisabled && !isAdmin ? 'text-gray-500' : 'text-gray-700'}`}>{instruction}</span>
                                     </label>
                                 ))}
                             </div>
@@ -780,10 +881,10 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                 name="commentaire"
                                 value={formData.commentaire}
                                 onChange={handleChange}
-                                disabled={coordinateurDisabled}
+                                disabled={coordinateurDisabled && !isAdmin}
                                 rows={3}
                                 placeholder="Commentaires supplémentaires..."
-                                className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                             />
                         </div>
 
@@ -795,8 +896,8 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                     name="dateLome"
                                     value={formData.dateLome}
                                     onChange={handleChange}
-                                    disabled={coordinateurDisabled}
-                                    className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
+                                    disabled={coordinateurDisabled && !isAdmin}
+                                    className={`w-full px-4 py-2.5 border rounded-xl ${coordinateurDisabled && !isAdmin ? 'bg-gray-200 text-gray-500 cursor-not-allowed' : 'border-gray-300'}`}
                                 />
                             </div>
                             <div>
@@ -804,7 +905,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                 {formData.signature ? (
                                     <div className="flex items-center gap-3 p-2 bg-gray-50 rounded-xl border border-gray-200">
                                         <img src={formData.signature} alt="Signature" className="h-12 w-auto object-contain" />
-                                        {!coordinateurDisabled && isCoordinateur && (
+                                        {!coordinateurDisabled && (isCoordinateur || isAdmin) && (
                                             <button
                                                 onClick={() => setFormData(prev => ({ ...prev, signature: '' }))}
                                                 className="text-red-500 hover:text-red-700 p-1 hover:bg-red-50 rounded"
@@ -837,7 +938,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                             </div>
                         </div>
 
-                        {/* 🔥 ACTIONS DU COORDONATEUR */}
                         {canCoordinateurAct && (
                             <div className="mt-4 border-t pt-4">
                                 <div className="flex flex-wrap gap-3">
@@ -939,7 +1039,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                             </div>
                         )}
 
-                        {showSignaturePad && !coordinateurDisabled && secretariatSubmitted && !isRetourne && isCoordinateur && (
+                        {showSignaturePad && !coordinateurDisabled && secretariatSubmitted && !isRetourne && (isCoordinateur || isAdmin) && (
                             <div className="border-t pt-4 mt-4">
                                 <h4 className="text-sm font-semibold text-gray-700 mb-2">Dessinez votre signature</h4>
                                 <SignatureWithImport
@@ -951,8 +1051,7 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                             </div>
                         )}
 
-                        {/* 🔥 SECTION TRANSFERT ET ARCHIVAGE - Pour le secrétariat après validation */}
-                        {(isSecretariat && isValide && !isArchive) && (
+                        {(isSecretariat || isAdmin) && isValide && !isArchive && (
                             <div className="mt-4 border-t pt-4">
                                 <div className="bg-green-50 border border-green-200 rounded-xl p-4">
                                     <div className="flex items-center gap-2 mb-3">
@@ -962,7 +1061,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                         <span className="text-sm font-semibold text-green-700">✅ Document validé</span>
                                     </div>
 
-                                    {/* Bouton Transférer - visible si pas encore transféré */}
                                     {!isTransfere && (
                                         <div>
                                             <button
@@ -1009,7 +1107,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                                         </div>
                                     )}
 
-                                    {/* Bouton Archiver - visible si transféré OU si on veut archiver directement */}
                                     {!isArchive && (
                                         <div className="mt-3">
                                             {isTransfere && (
@@ -1034,7 +1131,6 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                             </div>
                         )}
 
-                        {/* Message si déjà archivé */}
                         {isArchive && (
                             <div className="mt-4 border-t pt-4">
                                 <div className="bg-gray-50 border border-gray-200 rounded-xl p-4 text-center">
@@ -1047,18 +1143,19 @@ export const TraitementModal = ({ isOpen, onClose, courier, onSave }: Traitement
                     {/* Message d'information */}
                     <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-3">
                         <p className="text-sm text-yellow-800">
-                            {isSecretariat && !secretariatSubmitted && !isRetourne && <span>📌 Remplissez la partie supérieure et cliquez sur <strong>Soumettre au coordinateur</strong>.</span>}
-                            {isSecretariat && isRetourne && <span>📌 Le document a été retourné par le coordinateur. <strong>Corrigez</strong> puis <strong>resoumettez</strong>.</span>}
-                            {isSecretariat && secretariatSubmitted && !isRetourne && !isValide && <span>✅ En attente du coordinateur.</span>}
-                            {isSecretariat && isValide && <span>✅ Document validé. Vous pouvez <strong>transférer</strong> ou <strong>archiver</strong>.</span>}
-                            {isSecretariat && isTransfere && <span>📤 Document transféré au service.</span>}
-                            {isSecretariat && isArchive && <span>📦 Document archivé définitivement.</span>}
-                            {isCoordinateur && !secretariatSubmitted && <span>⏳ En attente du secrétariat.</span>}
-                            {isCoordinateur && isRetourne && <span>⏳ Le document a été retourné, en attente de correction.</span>}
-                            {isCoordinateur && secretariatSubmitted && !isRetourne && !coordinateurSubmitted && !isValide && <span>📌 Remplissez la partie, signez et choisissez une action : <strong>Valider</strong>, <strong>Retourner</strong> ou <strong>Rejeter</strong>.</span>}
-                            {isCoordinateur && coordinateurSubmitted && <span>✅ Vous avez déjà traité ce document.</span>}
-                            {isCoordinateur && isValide && <span>✅ Document validé.</span>}
-                            {isCoordinateur && isRejete && <span>❌ Document rejeté.</span>}
+                            {isAdmin && <span>👑 Vous êtes en mode Administrateur - Vous avez tous les droits.</span>}
+                            {!isAdmin && isSecretariat && !secretariatSubmitted && !isRetourne && <span>📌 Remplissez la partie supérieure et cliquez sur <strong>Soumettre au coordinateur</strong>.</span>}
+                            {!isAdmin && isSecretariat && isRetourne && <span>📌 Le document a été retourné par le coordinateur. <strong>Corrigez</strong> puis <strong>resoumettez</strong>.</span>}
+                            {!isAdmin && isSecretariat && secretariatSubmitted && !isRetourne && !isValide && <span>✅ En attente du coordinateur.</span>}
+                            {!isAdmin && isSecretariat && isValide && <span>✅ Document validé. Vous pouvez <strong>transférer</strong> ou <strong>archiver</strong>.</span>}
+                            {!isAdmin && isSecretariat && isTransfere && <span>📤 Document transféré au service.</span>}
+                            {!isAdmin && isSecretariat && isArchive && <span>📦 Document archivé définitivement.</span>}
+                            {!isAdmin && isCoordinateur && !secretariatSubmitted && <span>⏳ En attente du secrétariat.</span>}
+                            {!isAdmin && isCoordinateur && isRetourne && <span>⏳ Le document a été retourné, en attente de correction.</span>}
+                            {!isAdmin && isCoordinateur && secretariatSubmitted && !isRetourne && !coordinateurSubmitted && !isValide && <span>📌 Remplissez la partie, signez et choisissez une action : <strong>Valider</strong>, <strong>Retourner</strong> ou <strong>Rejeter</strong>.</span>}
+                            {!isAdmin && isCoordinateur && coordinateurSubmitted && <span>✅ Vous avez déjà traité ce document.</span>}
+                            {!isAdmin && isCoordinateur && isValide && <span>✅ Document validé.</span>}
+                            {!isAdmin && isCoordinateur && isRejete && <span>❌ Document rejeté.</span>}
                         </p>
                     </div>
 

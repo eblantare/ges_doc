@@ -6,14 +6,12 @@ interface PermissionDetailModalProps {
     isOpen: boolean;
     onClose: () => void;
     permission: PermissionRequest;
-    onUpdate?: () => void;
 }
 
 export default function PermissionDetailModal({
                                                   isOpen,
                                                   onClose,
-                                                  permission,
-                                                  onUpdate
+                                                  permission
                                               }: PermissionDetailModalProps) {
     if (!isOpen || !permission) return null;
 

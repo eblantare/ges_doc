@@ -106,6 +106,8 @@ public class DocumentController {
         return ResponseEntity.ok(ApiResponse.success(document, "Document récupéré avec succès"));
     }
 
+    // DocumentController.java - Méthode updateDocument corrigée
+
     // ==================== MISE À JOUR (CORRIGÉE) ====================
     @PutMapping(value = "/{id}", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
     public ResponseEntity<ApiResponse<Document>> updateDocument(
@@ -134,6 +136,15 @@ public class DocumentController {
             if (missionData.containsKey("titre")) {
                 document.setTitre((String) missionData.get("titre"));
             }
+            if (missionData.containsKey("description")) {
+                document.setDescription((String) missionData.get("description"));
+            }
+            if (missionData.containsKey("categorie")) {
+                document.setCategorie((String) missionData.get("categorie"));
+            }
+            if (missionData.containsKey("motCle")) {
+                document.setMotCle((String) missionData.get("motCle"));
+            }
             // ⚠️ Important : On stocke le JSON brut dans le champ 'contenu' pour pouvoir relire les données (Chauffeur, Dates, etc.) dans le tableau
             document.setContenu(dataJson);
 
@@ -142,8 +153,9 @@ public class DocumentController {
                 String etatStr = ((String) missionData.get("etat")).toUpperCase().trim();
                 try {
                     document.setEtat(DocumentEtat.valueOf(etatStr));
+                    System.out.println("📤 Statut mis à jour: " + document.getEtat());
                 } catch (IllegalArgumentException e) {
-                    // Ignorer si le statut est invalide
+                    System.out.println("⚠️ Statut invalide: " + etatStr);
                 }
             }
 
@@ -151,7 +163,7 @@ public class DocumentController {
             if (file != null && !file.isEmpty()) {
                 String newFileName = fileStorageService.storeFile(file);
                 document.setCheminFichierOriginal(newFileName);
-                document.setNomFichier(file.getOriginalFilename()); // 🔥 AJOUTER CETTE LIGNE
+                document.setNomFichier(file.getOriginalFilename());
                 document.setTypeFichier(file.getContentType());
                 document.setTailleFichier(file.getSize());
             }
@@ -160,11 +172,12 @@ public class DocumentController {
             document.setUpdatedAt(LocalDateTime.now());
             document.setVersion(document.getVersion() + 1);
 
-            Document saved = documentService.updateDocumentFileName(document.getId(), document.getNomFichier());
-            // Note : Si votre service 'updateDocumentFileName' ne met pas à jour les autres champs (titre, reference, contenu),
-            // vous devrez utiliser la méthode standard : documentService.updateDocument(id, dto, username) mais en créant un DTO à partir du JSON.
+            // 🔥 CORRECTION : Sauvegarder le document COMPLET avec tous les champs
+            // au lieu de seulement updateDocumentFileName qui ne met à jour que le nom du fichier
+            Document saved = documentService.updateDocumentFull(document);
 
-            System.out.println("✅ Document mis à jour avec succès - Nouvel ID: " + saved.getId());
+            System.out.println("✅ Document mis à jour avec succès - ID: " + saved.getId());
+            System.out.println("✅ STATUT FINAL: " + saved.getEtat());
             System.out.println("========================================");
 
             return ResponseEntity.ok(ApiResponse.success(saved, "Document mis à jour avec succès"));
@@ -396,20 +409,15 @@ public class DocumentController {
             return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
         }
 
-        // Vérifier si l'utilisateur est coordinateur
         if (userDetails != null) {
             boolean isCoordinateur = userDetails.getAuthorities().stream()
                     .anyMatch(a -> {
                         String role = a.getAuthority().toUpperCase();
-                        return role.equals("ROLE_COORDINATEUR") ||
-                                role.equals("COORDINATEUR") ||
-                                role.equals("COORDONATEUR") ||
-                                role.equals("COORDONNATEUR") ||
-                                role.equals("COORD");
+                        return role.equals("ROLE_COORDINATEUR") || role.equals("COORDINATEUR") ||
+                                role.equals("COORDONATEUR") || role.equals("COORDONNATEUR") || role.equals("COORD");
                     });
 
             if (isCoordinateur) {
-                System.out.println("🔍 Coordinateur détecté - Récupération de TOUS les documents");
                 List<Document> documents = documentService.rechercherDocuments(query, categorie, statut, null);
                 return ResponseEntity.ok(ApiResponse.success(documents, "Tous les documents récupérés"));
             }

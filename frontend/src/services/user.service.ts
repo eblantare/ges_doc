@@ -10,7 +10,7 @@ export interface User {
   email: string;
   actif: boolean;
   roles: string[];
-  menuIds?: string[]; // 🔥 Ajout des menus
+  menuIds?: string[];
 }
 
 interface ApiResponse<T> {
@@ -28,7 +28,20 @@ export const userService = {
 
   async getUserById(id: number): Promise<User> {
     const response = await api.get<ApiResponse<User>>(`/users/${id}`);
-    return response.data.data;
+    const user = response.data.data;
+
+    // 🔥 Essayer de charger les menus
+    try {
+      const menusResponse = await api.get<ApiResponse<{ menuIds: string[] }>>(`/users/${id}/menus`);
+      if (menusResponse.data?.data?.menuIds) {
+        user.menuIds = menusResponse.data.data.menuIds;
+      }
+    } catch (error) {
+      console.warn(`Impossible de charger les menus pour l'utilisateur ${id}:`, error);
+      user.menuIds = [];
+    }
+
+    return user;
   },
 
   async getCurrentUser(): Promise<User> {
@@ -44,7 +57,7 @@ export const userService = {
     password: string;
     roles: string[];
     actif: boolean;
-    menuIds?: string[]; // 🔥 Ajout des menus
+    menuIds?: string[];
   }): Promise<User> {
     const response = await api.post<ApiResponse<User>>('/users', userData);
     return response.data.data;
@@ -57,7 +70,7 @@ export const userService = {
     password?: string;
     roles: string[];
     actif: boolean;
-    menuIds?: string[]; // 🔥 Ajout des menus
+    menuIds?: string[];
   }): Promise<User> {
     const response = await api.put<ApiResponse<User>>(`/users/${id}`, userData);
     return response.data.data;

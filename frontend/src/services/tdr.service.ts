@@ -16,9 +16,6 @@ export const tdrService = {
             const params = new URLSearchParams();
             if (filtres?.search) params.append('search', filtres.search);
             if (filtres?.statut) params.append('statut', filtres.statut);
-            // 🔥 Un seul champ de date côté UI (le TDR n'a qu'une seule date) : on filtre
-            // sur toute la journée choisie en dérivant début/fin en interne. Le backend attend
-            // un LocalDateTime complet (format ISO.DATE_TIME), pas une simple date.
             if (filtres?.date) {
                 params.append('dateDebut', `${filtres.date}T00:00:00`);
                 params.append('dateFin', `${filtres.date}T23:59:59`);
@@ -64,11 +61,19 @@ export const tdrService = {
         return response.data.data;
     },
 
-    // 🔥 Finalise réellement la signature côté serveur (statut -> SIGNE). C'est ce qui manquait :
-    // sans cet appel, "Signer" ne changeait qu'un état React local qui repartait à zéro
-    // à chaque réouverture du document.
+    // 🔥 Finalise réellement la signature côté serveur
     async marquerCommeSigne(id: number): Promise<Tdr> {
         const response = await api.post<ApiResponse<Tdr>>(`/tdrs/${id}/signer`);
+        return response.data.data;
+    },
+
+    // frontend/src/services/tdr.service.ts
+
+// 🔥 Soumettre le TDR aux destinataires par email
+    async soumettreAvecDestinataires(id: number, destinataires: string[]): Promise<Tdr> {
+        const response = await api.post<ApiResponse<Tdr>>(`/tdrs/${id}/soumettre-destinataires`, {
+            destinataires: destinataires
+        });
         return response.data.data;
     },
 
@@ -83,7 +88,6 @@ export const tdrService = {
         return response.data.data;
     },
 
-    // Méthode pour ajouter une signature avec position
     async addSignatureWithPosition(
         id: number,
         signatureData: string,
@@ -102,7 +106,6 @@ export const tdrService = {
         return response.data.data;
     },
 
-    // 🔥 Méthode pour ajouter un cachet avec position
     async addCachetWithPosition(
         id: number,
         cachetData: string,

@@ -1,4 +1,5 @@
 // frontend/src/pages/DocumentDetailPage.tsx
+
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '@hooks/useAuth';
@@ -51,81 +52,6 @@ export default function DocumentDetailPage() {
         }
     };
 
-    // 🔥 Fonction pour afficher le contenu formaté
-    const afficherContenu = (contenu: string | undefined) => {
-        if (!contenu) return <p className="text-gray-500 text-sm">Aucun contenu</p>;
-
-        try {
-            const cleanContent = contenu.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
-
-            // Si c'est du JSON
-            if (cleanContent.startsWith('{') || cleanContent.startsWith('[')) {
-                const data = JSON.parse(cleanContent);
-                return (
-                    <div className="space-y-2">
-                        {data.arriveLe && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">Date d'arrivée :</span>
-                                <span>{new Date(data.arriveLe).toLocaleDateString('fr-FR')}</span>
-                            </div>
-                        )}
-                        {data.numeroAffecte && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">N° affecté :</span>
-                                <span>{data.numeroAffecte}</span>
-                            </div>
-                        )}
-                        {data.resume && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">Résumé :</span>
-                                <span>{data.resume}</span>
-                            </div>
-                        )}
-                        {data.affecteA && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">Affecté à :</span>
-                                <span>{data.affecteA}</span>
-                            </div>
-                        )}
-                        {data.commentaire && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">Commentaire :</span>
-                                <span>{data.commentaire}</span>
-                            </div>
-                        )}
-                        {data.motifRetour && (
-                            <div className="flex">
-                                <span className="font-medium text-orange-600 w-40">Motif du retour :</span>
-                                <span className="text-orange-600">{data.motifRetour}</span>
-                            </div>
-                        )}
-                        {data.motifRejet && (
-                            <div className="flex">
-                                <span className="font-medium text-red-600 w-40">Motif du rejet :</span>
-                                <span className="text-red-600">{data.motifRejet}</span>
-                            </div>
-                        )}
-                        {data.destinataire && (
-                            <div className="flex">
-                                <span className="font-medium text-gray-600 w-40">Destinataire :</span>
-                                <span>{data.destinataire}</span>
-                            </div>
-                        )}
-                    </div>
-                );
-            }
-
-            // Si c'est du HTML
-            if (cleanContent.includes('<') && cleanContent.includes('>')) {
-                return <div dangerouslySetInnerHTML={{ __html: cleanContent }} />;
-            }
-
-            return <p className="text-gray-700 whitespace-pre-wrap">{cleanContent}</p>;
-        } catch {
-            return <p className="text-gray-700 whitespace-pre-wrap">{contenu}</p>;
-        }
-    };
-
     const getStatutLabel = (etat: string | undefined) => {
         if (!etat) return 'Inconnu';
         const labels: Record<string, string> = {
@@ -159,6 +85,73 @@ export default function DocumentDetailPage() {
         };
         return colors[etat.toUpperCase()] || 'bg-gray-100 text-gray-800';
     };
+
+    const afficherContenu = (contenu: string | undefined, categorie: string | undefined) => {
+        if (!contenu) return <p className="text-gray-500 text-sm">Aucun contenu</p>;
+
+        try {
+            const cleanContent = contenu.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+
+            if (cleanContent.startsWith('{') || cleanContent.startsWith('[')) {
+                const data = JSON.parse(cleanContent);
+
+                if (categorie === 'ORDRE_MISSION' || categorie === 'MISSION') {
+                    return (
+                        <div className="space-y-3">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div><span className="font-medium text-gray-600">Chauffeur :</span> {data.chauffeurPrenom} {data.chauffeurNom}</div>
+                                <div><span className="font-medium text-gray-600">Contact :</span> {data.chauffeurContact || 'Non renseigné'}</div>
+                                <div><span className="font-medium text-gray-600">Véhicule :</span> {data.vehiculeImmatriculation || 'Non renseigné'}</div>
+                                <div><span className="font-medium text-gray-600">Départ :</span> {data.dateDepart ? new Date(data.dateDepart).toLocaleDateString('fr-FR') : 'Non renseigné'}</div>
+                                <div><span className="font-medium text-gray-600">Retour :</span> {data.dateRetour ? new Date(data.dateRetour).toLocaleDateString('fr-FR') : 'Non renseigné'}</div>
+                            </div>
+                            <div>
+                                <span className="font-medium text-gray-600">Motif :</span><br/>
+                                <span className="text-gray-800 whitespace-pre-wrap">{data.motif || 'Non renseigné'}</span>
+                            </div>
+                            <div>
+                                <span className="font-medium text-gray-600">Responsables :</span><br/>
+                                {data.responsables && data.responsables.length > 0 ? (
+                                    data.responsables.map((r: string, i: number) => (
+                                        <div key={i} className="flex items-center gap-2 text-sm bg-gray-50 p-1.5 rounded mt-1">
+                                            <span className="bg-blue-100 text-blue-700 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">{i+1}</span>
+                                            {r}
+                                        </div>
+                                    ))
+                                ) : (
+                                    <span className="text-gray-500 text-sm">Aucun responsable</span>
+                                )}
+                            </div>
+                        </div>
+                    );
+                }
+
+                return (
+                    <div className="space-y-2">
+                        {data.arriveLe && (<div className="flex"><span className="font-medium text-gray-600 w-40">Date d'arrivée :</span><span>{new Date(data.arriveLe).toLocaleDateString('fr-FR')}</span></div>)}
+                        {data.numeroAffecte && (<div className="flex"><span className="font-medium text-gray-600 w-40">N° affecté :</span><span>{data.numeroAffecte}</span></div>)}
+                        {data.resume && (<div className="flex"><span className="font-medium text-gray-600 w-40">Résumé :</span><span>{data.resume}</span></div>)}
+                        {data.affecteA && (<div className="flex"><span className="font-medium text-gray-600 w-40">Affecté à :</span><span>{data.affecteA}</span></div>)}
+                        {data.commentaire && (<div className="flex"><span className="font-medium text-gray-600 w-40">Commentaire :</span><span>{data.commentaire}</span></div>)}
+                        {data.motifRetour && (<div className="flex"><span className="font-medium text-orange-600 w-40">Motif du retour :</span><span className="text-orange-600">{data.motifRetour}</span></div>)}
+                        {data.motifRejet && (<div className="flex"><span className="font-medium text-red-600 w-40">Motif du rejet :</span><span className="text-red-600">{data.motifRejet}</span></div>)}
+                        {data.destinataire && (<div className="flex"><span className="font-medium text-gray-600 w-40">Destinataire :</span><span>{data.destinataire}</span></div>)}
+                    </div>
+                );
+            }
+
+            if (cleanContent.includes('<') && cleanContent.includes('>')) {
+                return <div dangerouslySetInnerHTML={{ __html: cleanContent }} />;
+            }
+
+            return <p className="text-gray-700 whitespace-pre-wrap">{cleanContent}</p>;
+        } catch {
+            return <p className="text-gray-700 whitespace-pre-wrap">{contenu}</p>;
+        }
+    };
+
+    // 🔥 Vérifier si le document est modifiable (BROUILLON uniquement)
+    const isEditable = document?.etat === 'BROUILLON';
 
     if (!user) return null;
 
@@ -272,7 +265,7 @@ export default function DocumentDetailPage() {
                             <div>
                                 <label className="block text-sm font-medium text-gray-500 mb-1">Contenu</label>
                                 <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
-                                    {afficherContenu(document.contenu)}
+                                    {afficherContenu(document.contenu, document.categorie)}
                                 </div>
                             </div>
                         )}
@@ -311,21 +304,44 @@ export default function DocumentDetailPage() {
                         )}
                     </div>
 
-                    {/* Actions */}
-                    <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex flex-wrap justify-end gap-3">
-                        <button
-                            onClick={() => navigate(`/documents/${document.id}/modifier`)}
-                            className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
-                        >
-                            Modifier
-                        </button>
-                        <button
-                            onClick={handleDelete}
-                            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
-                        >
-                            Supprimer
-                        </button>
-                    </div>
+                    {/* Actions - 🔥 Masquées si le document est SOUMIS */}
+                    {isEditable && (
+                        <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex flex-wrap justify-end gap-3">
+                            {document.categorie === 'ORDRE_MISSION' || document.categorie === 'MISSION' ? (
+                                <button
+                                    onClick={() => navigate(`/ordres-mission/modifier/${document.id}`)}
+                                    className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                                >
+                                    Modifier
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => navigate(`/documents/${document.id}/modifier`)}
+                                    className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors"
+                                >
+                                    Modifier
+                                </button>
+                            )}
+                            <button
+                                onClick={handleDelete}
+                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                            >
+                                Supprimer
+                            </button>
+                        </div>
+                    )}
+
+                    {/* 🔥 Message informatif si le document est soumis */}
+                    {!isEditable && document.etat === 'SOUMIS' && (
+                        <div className="bg-purple-50 px-6 py-4 border-t border-purple-200 flex items-center gap-3">
+                            <svg className="w-5 h-5 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span className="text-sm text-purple-700 font-medium">
+                                Ce document a été soumis et ne peut plus être modifié.
+                            </span>
+                        </div>
+                    )}
                 </div>
             </main>
             <Footer />

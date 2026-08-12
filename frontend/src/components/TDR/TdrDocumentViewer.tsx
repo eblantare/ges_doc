@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from 'react';
 import { toast } from 'react-hot-toast';
 import { jsPDF } from 'jspdf';
 import { SignaturePad } from '../Courrier/SignaturePad';
-import { documentConversionService } from '../../services/documentConversion.service';
+import { documentConversionService } from '@services/documentConversion.service.ts';
 
 interface Rect {
     x: number;
@@ -43,15 +43,10 @@ export default function TdrDocumentViewer({
                                               statut = 'BROUILLON'
                                           }: TdrDocumentViewerProps) {
     const containerRef = useRef<HTMLDivElement>(null);
-    // 🔥 Conteneur qui enveloppe TOUTES les pages empilées en DOM (plus un seul <img> géant) —
-    // c'est toujours LA référence pour tout calcul de position/drag de la signature et du cachet,
-    // mais sa hauteur n'est plus limitée par une taille de canvas puisqu'il n'y a plus de canvas
-    // fusionné : chaque page est un élément <img> indépendant.
     const docWrapperRef = useRef<HTMLDivElement>(null);
     const pageRefs = useRef<(HTMLImageElement | null)[]>([]);
     const fileInputCachetRef = useRef<HTMLInputElement>(null);
 
-    // 🔥 Un tableau d'images (une par page) au lieu d'une seule image fusionnée.
     const [documentPages, setDocumentPages] = useState<string[]>([]);
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -74,6 +69,8 @@ export default function TdrDocumentViewer({
     const [cachetDragOffset, setCachetDragOffset] = useState({ x: 0, y: 0 });
     const [showCachet, setShowCachet] = useState(true);
 
+    // 🔥 isLocked = true pour SIGNE ou CLOTURE
+    const [isLocked, setIsLocked] = useState(statut === 'SIGNE' || statut === 'CLOTURE' || readonly);
     const [isSigned, setIsSigned] = useState(statut === 'SIGNE');
 
     const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
@@ -148,12 +145,19 @@ export default function TdrDocumentViewer({
         if (cachetRect) setCachetPosition(cachetRect);
     }, [cachetRect]);
 
+    // 🔥 Mettre à jour isLocked quand le statut change
+    useEffect(() => {
+        const locked = statut === 'SIGNE' || statut === 'CLOTURE' || readonly;
+        setIsLocked(locked);
+        if (statut === 'SIGNE') {
+            setIsSigned(true);
+        }
+    }, [statut, readonly]);
+
     const hasAutoCenteredSignature = useRef(false);
     const hasAutoCenteredCachet = useRef(false);
     const loadedPagesCount = useRef(0);
 
-    // 🔥 Ne recentre qu'une fois TOUTES les pages chargées (sinon docWrapperRef.height serait
-    // encore incomplet et la signature atterrirait trop haut).
     const handlePageLoad = () => {
         loadedPagesCount.current += 1;
         if (loadedPagesCount.current === documentPages.length) {
@@ -166,8 +170,6 @@ export default function TdrDocumentViewer({
         if (!rect || rect.width === 0 || rect.height === 0) return;
 
         if (!signatureRect && !hasAutoCenteredSignature.current) {
-            // 🔥 Position par défaut EN FIN DE DERNIÈRE PAGE (bas du document réel, quel que
-            // soit le nombre de pages) — plus de risque d'atterrir "perdue" au milieu.
             setSignaturePosition({
                 x: 40,
                 y: Math.max(20, rect.height - 150),
@@ -189,7 +191,7 @@ export default function TdrDocumentViewer({
     };
 
     const handleSignatureMouseDown = (e: React.MouseEvent) => {
-        if (readonly || isSigned) return;
+        if (isLocked) return;
         e.stopPropagation();
         setIsDraggingSignature(true);
         const rect = docWrapperRef.current?.getBoundingClientRect();
@@ -202,7 +204,7 @@ export default function TdrDocumentViewer({
     };
 
     const handleCachetMouseDown = (e: React.MouseEvent) => {
-        if (readonly || isSigned) return;
+        if (isLocked) return;
         e.stopPropagation();
         setIsDraggingCachet(true);
         const rect = docWrapperRef.current?.getBoundingClientRect();
@@ -252,6 +254,7 @@ export default function TdrDocumentViewer({
                 await onSignatureFinalized();
             }
             setIsSigned(true);
+            setIsLocked(true);
             toast.success('✅ Document signé avec succès !');
         } catch (err) {
             console.error('Erreur lors de la finalisation de la signature:', err);
@@ -268,9 +271,6 @@ export default function TdrDocumentViewer({
             img.src = src;
         });
 
-    // 🔥 Télécharger le document signé — génère un vrai PDF MULTI-PAGES : une page PDF par
-    // page source, chacune à sa taille native. Plus aucune limite de hauteur possible (chaque
-    // page est traitée indépendamment), donc plus jamais de bas de dernière page coupé.
     const handleDownloadSigned = async () => {
         if (documentPages.length === 0 || !docWrapperRef.current) {
             toast.error('⚠️ Aucun document à télécharger');
@@ -290,9 +290,6 @@ export default function TdrDocumentViewer({
                 const ctx = canvas.getContext('2d')!;
                 ctx.drawImage(naturalImg, 0, 0);
 
-                // Position/hauteur RÉELLEMENT affichées de cette page dans le viewer (via le DOM,
-                // pas de calcul manuel) : sert à savoir si la signature/le cachet tombe dessus,
-                // et à quelle position relative dans cette page précise.
                 const pageEl = pageRefs.current[i];
                 const displayTop = pageEl?.offsetTop ?? 0;
                 const displayHeight = pageEl?.offsetHeight ?? pageH;
@@ -361,13 +358,13 @@ export default function TdrDocumentViewer({
         const handleGlobalMouseUp = () => {
             if (isDraggingSignature) {
                 setIsDraggingSignature(false);
-                if (onSignatureSave && !readonly && !isSigned && signatureData) {
+                if (onSignatureSave && !isLocked && signatureData) {
                     onSignatureSave(signatureData, signaturePosition.x, signaturePosition.y, signaturePosition.width, signaturePosition.height);
                 }
             }
             if (isDraggingCachet) {
                 setIsDraggingCachet(false);
-                if (onCachetSave && !readonly && !isSigned && cachetData) {
+                if (onCachetSave && !isLocked && cachetData) {
                     onCachetSave(cachetData, cachetPosition.x, cachetPosition.y, cachetPosition.width, cachetPosition.height);
                 }
             }
@@ -382,7 +379,7 @@ export default function TdrDocumentViewer({
             document.removeEventListener('mousemove', handleGlobalMouseMove);
             document.removeEventListener('mouseup', handleGlobalMouseUp);
         };
-    }, [isDraggingSignature, isDraggingCachet, signatureData, cachetData, signaturePosition, cachetPosition, dragOffset, cachetDragOffset, onSignatureSave, onCachetSave, readonly, isSigned]);
+    }, [isDraggingSignature, isDraggingCachet, signatureData, cachetData, signaturePosition, cachetPosition, dragOffset, cachetDragOffset, onSignatureSave, onCachetSave, isLocked]);
 
     return (
         <div className="fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center z-50 p-4">
@@ -409,7 +406,7 @@ export default function TdrDocumentViewer({
                         )}
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                        {(isSigned || statut === 'VALIDE') && (
+                        {(isSigned || statut === 'CLOTURE') && (
                             <button
                                 onClick={handleDownloadSigned}
                                 className="px-3 py-1.5 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1"
@@ -417,7 +414,7 @@ export default function TdrDocumentViewer({
                                 ⬇️ Télécharger
                             </button>
                         )}
-                        {!isSigned && !readonly && (
+                        {!isLocked && (
                             <>
                                 <button
                                     onClick={() => setShowSignaturePad(true)}
@@ -456,7 +453,7 @@ export default function TdrDocumentViewer({
                                 {showCachet ? '🙈 Masquer cachet' : '👁️ Afficher cachet'}
                             </button>
                         )}
-                        {!isSigned && !readonly && signatureData && (
+                        {!isLocked && signatureData && (
                             <button
                                 onClick={handleSignDocument}
                                 className="px-3 py-1.5 text-sm bg-green-600 hover:bg-green-700 text-white rounded-lg flex items-center gap-1"
@@ -517,18 +514,22 @@ export default function TdrDocumentViewer({
                                 />
                             ))}
 
+                            // frontend/src/components/TDR/TdrDocumentViewer.tsx
+
+                            // Signature overlay
                             {signatureData && showSignature && (() => {
-                                const isLocked = readonly || isSigned;
+                                // 🔥 Utiliser un nom différent pour éviter le conflit
+                                const isItemLocked = isLocked || false;
                                 return (
                                     <div
-                                        className={`absolute ${isLocked ? '' : 'border-2 border-blue-500 border-dashed bg-white bg-opacity-50 cursor-move'}`}
+                                        className={`absolute ${isItemLocked ? '' : 'border-2 border-blue-500 border-dashed bg-white bg-opacity-50 cursor-move'}`}
                                         style={{
                                             left: signaturePosition.x,
                                             top: signaturePosition.y,
                                             width: signaturePosition.width,
                                             height: signaturePosition.height,
                                         }}
-                                        onMouseDown={isLocked ? undefined : handleSignatureMouseDown}
+                                        onMouseDown={isItemLocked ? undefined : handleSignatureMouseDown}
                                     >
                                         <img
                                             src={signatureData}
@@ -536,7 +537,7 @@ export default function TdrDocumentViewer({
                                             className="w-full h-full object-contain pointer-events-none"
                                             draggable={false}
                                         />
-                                        {!isLocked && (
+                                        {!isItemLocked && (
                                             <>
                                                 <div className="absolute inset-0 flex items-center justify-center text-xs text-blue-500 pointer-events-none">
                                                     ↕ Glisser
@@ -551,19 +552,19 @@ export default function TdrDocumentViewer({
                                     </div>
                                 );
                             })()}
-
                             {cachetData && showCachet && (() => {
-                                const isLocked = readonly || isSigned;
+                                // 🔥 Utiliser un nom différent pour éviter le conflit
+                                const isItemLocked = isLocked || false;
                                 return (
                                     <div
-                                        className={`absolute ${isLocked ? '' : 'border-2 border-dashed border-orange-500 bg-white bg-opacity-30 cursor-move'}`}
+                                        className={`absolute ${isItemLocked ? '' : 'border-2 border-dashed border-orange-500 bg-white bg-opacity-30 cursor-move'}`}
                                         style={{
                                             left: cachetPosition.x,
                                             top: cachetPosition.y,
                                             width: cachetPosition.width,
                                             height: cachetPosition.height,
                                         }}
-                                        onMouseDown={isLocked ? undefined : handleCachetMouseDown}
+                                        onMouseDown={isItemLocked ? undefined : handleCachetMouseDown}
                                     >
                                         <img
                                             src={cachetData}
@@ -571,7 +572,7 @@ export default function TdrDocumentViewer({
                                             className="w-full h-full object-contain pointer-events-none"
                                             draggable={false}
                                         />
-                                        {!isLocked && (
+                                        {!isItemLocked && (
                                             <div className="absolute inset-0 flex items-center justify-center text-xs text-orange-500 pointer-events-none">
                                                 ↕ Glisser
                                             </div>
@@ -595,7 +596,7 @@ export default function TdrDocumentViewer({
 
                 {/* Footer */}
                 <div className="p-4 border-t bg-gray-50">
-                    {!isSigned && !readonly && (
+                    {!isLocked && (
                         <div className="flex flex-col gap-1 text-sm text-gray-600">
                             <div className="flex flex-wrap gap-4">
                                 <span>💡 <strong>Signature :</strong> Cliquez sur <span className="bg-blue-600 text-white px-2 py-0.5 rounded text-xs">✍️ Signature</span> puis glissez-la sur le document</span>
@@ -607,24 +608,16 @@ export default function TdrDocumentViewer({
                             </p>
                         </div>
                     )}
-                    {isSigned && (
+                    {isLocked && (
                         <div className="flex flex-col gap-1">
-                            <p className="text-sm text-green-700">✅ Ce document a été signé électroniquement.</p>
+                            <p className="text-sm text-green-700">✅ Ce document a été signé et verrouillé.</p>
                             <button
                                 onClick={handleDownloadSigned}
                                 className="text-sm text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1"
                             >
-                                ⬇️ Télécharger le document signé
+                                ⬇️ Télécharger le document
                             </button>
                         </div>
-                    )}
-                    {(statut === 'VALIDE' && !isSigned) && (
-                        <button
-                            onClick={handleDownloadSigned}
-                            className="text-sm text-indigo-600 hover:text-indigo-800 font-medium flex items-center gap-1"
-                        >
-                            ⬇️ Télécharger le document signé
-                        </button>
                     )}
                 </div>
             </div>

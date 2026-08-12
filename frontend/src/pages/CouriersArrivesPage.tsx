@@ -1,4 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+// frontend/src/pages/CouriersArrivesPage.tsx
+
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@hooks/useAuth';
 import Header from '@components/Layout/Header';
@@ -15,6 +17,7 @@ import api from '@services/api.ts';
 export default function CouriersArrivesPage() {
     const navigate = useNavigate();
     const { user, isAuthenticated } = useAuth();
+
     const DocumentDetailModalWrapper = DocumentDetailModal as React.FC<{
         isOpen: boolean;
         onClose: () => void;
@@ -22,34 +25,88 @@ export default function CouriersArrivesPage() {
         onUpdate?: () => void;
         isSecretariat?: boolean;
     }>;
-    // 🔥 Détection des rôles
-    const userRoles = user?.roles || [];
-    let isSecretariat = false;
-    let isCoordinateur = false;
 
-    userRoles.forEach(role => {
-        if (role) {
+    // ============================================
+    // DÉTECTION DES RÔLES — VERSION GÉNÉRIQUE
+    // ============================================
+    const { isSecretariat, isCoordinateur, isAdmin } = useMemo(() => {
+        let secr = false;
+        let coord = false;
+        let admin = false;
+
+        const userRoles = user?.roles || [];
+        console.log('🔍 CouriersArrivesPage - Rôles bruts:', userRoles);
+
+        const isSecretaryRole = (roleStr: string): boolean => {
+            const roleUpper = roleStr.toUpperCase().trim();
+            const secretaryPatterns = ['SECR', 'SECRET', 'SECRETARIAT', 'SECRETARY', 'SP', 'SR', 'SER', 'S'];
+            for (const pattern of secretaryPatterns) {
+                if (roleUpper === pattern || roleUpper === 'ROLE_' + pattern || roleUpper.includes(pattern)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+
+        const isCoordinatorRole = (roleStr: string): boolean => {
+            const roleUpper = roleStr.toUpperCase().trim();
+            const coordinatorPatterns = ['COORD', 'COORDINATEUR', 'COORDONATEUR', 'COORDONNATEUR', 'COORDO', 'COOR', 'COO', 'CO'];
+            for (const pattern of coordinatorPatterns) {
+                if (roleUpper === pattern || roleUpper === 'ROLE_' + pattern || roleUpper.startsWith(pattern) ||
+                    (roleUpper.length >= pattern.length && roleUpper.substring(0, pattern.length) === pattern)) {
+                    return true;
+                }
+            }
+            if (roleUpper.includes('COORD')) {
+                return true;
+            }
+            return false;
+        };
+
+        const isAdminRole = (roleStr: string): boolean => {
+            const roleUpper = roleStr.toUpperCase().trim();
+            return roleUpper === 'ADMIN' || roleUpper === 'ROLE_ADMIN' || roleUpper.includes('ADMIN');
+        };
+
+        userRoles.forEach(role => {
+            if (!role) return;
             const roleStr = String(role).toUpperCase().trim();
-            if (roleStr === 'SECR' || roleStr.includes('SECR') || roleStr.includes('SECRETARIAT')) {
-                isSecretariat = true;
+            console.log('🔍 Rôle détecté:', roleStr);
+
+            if (isAdminRole(roleStr)) {
+                admin = true;
             }
-            if (roleStr === 'COORD' || roleStr.includes('COORD') || roleStr.includes('COORDINATEUR') || roleStr.includes('COORDONATEUR')) {
-                isCoordinateur = true;
+            if (isSecretaryRole(roleStr)) {
+                secr = true;
+                console.log('✅ Rôle SECRÉTARIAT détecté!');
+            }
+            if (isCoordinatorRole(roleStr)) {
+                coord = true;
+                console.log('✅ Rôle COORDINATEUR détecté!');
+            }
+        });
+
+        if (!secr && !coord && user) {
+            const userAny = user as { role?: string };
+            if (userAny.role) {
+                const roleStr = String(userAny.role).toUpperCase().trim();
+                console.log('🔍 Rôle via user.role:', roleStr);
+                if (isAdminRole(roleStr)) admin = true;
+                if (isSecretaryRole(roleStr)) secr = true;
+                if (isCoordinatorRole(roleStr)) coord = true;
             }
         }
-    });
 
-    if (!isSecretariat && !isCoordinateur && user) {
-        const userAny = user as { role?: string };
-        if (userAny.role) {
-            const roleStr = String(userAny.role).toUpperCase().trim();
-            if (roleStr === 'SECR') isSecretariat = true;
-            if (roleStr === 'COORD') isCoordinateur = true;
-        }
-    }
+        if (admin) { secr = true; coord = true; }
 
-    console.log('👤 RÔLES PAGE PRINCIPALE:', { isSecretariat, isCoordinateur });
+        console.log('👤 RÔLES FINAUX CouriersArrivesPage:', { secr, coord, admin });
 
+        return { isSecretariat: secr, isCoordinateur: coord, isAdmin: admin };
+    }, [user]);
+
+    // ============================================
+    // ÉTATS
+    // ============================================
     const [couriers, setCouriers] = useState<CourierArrive[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
@@ -60,6 +117,7 @@ export default function CouriersArrivesPage() {
     const [editingCourier, setEditingCourier] = useState<CourierArrive | null>(null);
     const [selectedCourier, setSelectedCourier] = useState<CourierArrive | null>(null);
     const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
+    const [isSaving, setIsSaving] = useState(false);
 
     // Filtres
     const [searchExpediteur, setSearchExpediteur] = useState('');
@@ -72,6 +130,9 @@ export default function CouriersArrivesPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
+    // ============================================
+    // CHARGEMENT DES COURRIERS
+    // ============================================
     const loadCouriers = useCallback(async () => {
         try {
             setLoading(true);
@@ -80,8 +141,7 @@ export default function CouriersArrivesPage() {
 
             try {
                 data = await documentService.getAllDocuments();
-            } catch (_error) {
-                console.error('❌ Erreur de chargement:', _error);
+            } catch {
                 data = [];
             }
 
@@ -99,8 +159,31 @@ export default function CouriersArrivesPage() {
 
                     if (doc.contenu) {
                         try {
-                            const parsed = JSON.parse(doc.contenu);
-                            if (parsed.arriveLe || parsed.numeroAffecte || parsed.resume || parsed.affecteA || parsed.signature) {
+                            let parsed = null;
+                            const trimmedContent = doc.contenu.trim();
+                            if (trimmedContent.startsWith('{') || trimmedContent.startsWith('[')) {
+                                parsed = JSON.parse(doc.contenu);
+                            } else if (trimmedContent.startsWith('<')) {
+                                const parser = new DOMParser();
+                                const htmlDoc = parser.parseFromString(doc.contenu, 'text/html');
+                                const paragraphs = htmlDoc.querySelectorAll('p');
+                                const dataMap: Record<string, string> = {};
+                                paragraphs.forEach(p => {
+                                    const text = p.textContent || '';
+                                    if (text.includes('Expéditeur:')) {
+                                        dataMap.expediteur = text.replace('Expéditeur:', '').trim();
+                                    } else if (text.includes('N° correspondance:')) {
+                                        dataMap.numeroCorrespondance = text.replace('N° correspondance:', '').trim();
+                                    } else if (text.includes('Objet:')) {
+                                        dataMap.objet = text.replace('Objet:', '').trim();
+                                    } else if (text.includes('Service:')) {
+                                        dataMap.serviceDestinataire = text.replace('Service:', '').trim();
+                                    }
+                                });
+                                parsed = dataMap;
+                            }
+
+                            if (parsed && (parsed.arriveLe || parsed.numeroAffecte || parsed.resume || parsed.affecteA || parsed.signature)) {
                                 traitement = parsed;
                                 traitementState = {
                                     secretariatSubmitted: true,
@@ -109,8 +192,8 @@ export default function CouriersArrivesPage() {
                                     isRejected: doc.etat?.toUpperCase() === 'REJETE'
                                 };
                             }
-                        } catch (_error) {
-                            console.error('Erreur parsing traitement:', _error);
+                        } catch {
+                            // contenu non parsable, ignoré silencieusement
                         }
                     }
 
@@ -151,8 +234,7 @@ export default function CouriersArrivesPage() {
                 setCouriers([]);
             }
             setError('');
-        } catch (_error) {
-            console.error('❌ Erreur de chargement:', _error);
+        } catch {
             setError('❌ Erreur lors du chargement des courriers.');
             setCouriers([]);
         } finally {
@@ -169,19 +251,18 @@ export default function CouriersArrivesPage() {
     }, [isAuthenticated, navigate, loadCouriers]);
 
     useEffect(() => {
-        const resetPage = () => {
-            setCurrentPage(1);
-        };
-        resetPage();
+        setCurrentPage(1);
     }, [searchExpediteur, searchObjet, searchStatut, searchMois, searchAnnee]);
 
+    // ============================================
+    // GESTIONNAIRES D'ACTIONS
+    // ============================================
     const handleViewDetail = async (id: number) => {
         try {
             const doc = await documentService.getDocumentById(id);
             setSelectedDocument(doc);
             setShowDetailModal(true);
-        } catch (err) {
-            console.error('Erreur de chargement:', err);
+        } catch {
             alert('❌ Erreur lors du chargement du document');
         }
     };
@@ -191,27 +272,40 @@ export default function CouriersArrivesPage() {
             const doc = await documentService.getDocumentById(id);
             setSelectedDocument(doc);
             setShowEditModal(true);
-        } catch (err) {
-            console.error('Erreur de chargement:', err);
+        } catch {
             alert('❌ Erreur lors du chargement du document');
         }
     };
 
     const handleSave = async (data: CourierFormData) => {
+        if (isSaving) return;
+        setIsSaving(true);
+
         try {
+            // 🔥 Vérifier l'unicité du N° de correspondance
+            const existingCourier = couriers.find(c =>
+                c.numeroCorrespondance === data.numeroCorrespondance &&
+                c.id !== (editingCourier?.id || 0)
+            );
+            if (existingCourier) {
+                alert('❌ Un courrier avec ce numéro de correspondance existe déjà !');
+                setIsSaving(false);
+                return;
+            }
+
             const formData = new FormData();
             formData.append('titre', data.objet || 'Courrier arrivé');
             formData.append('description', `${data.expediteur} - ${data.numeroCorrespondance}`);
             formData.append('contenu', `<p>Expéditeur: ${data.expediteur}</p><p>N° correspondance: ${data.numeroCorrespondance}</p><p>Objet: ${data.objet}</p><p>Service: ${data.serviceDestinataire}</p>`);
             formData.append('categorie', 'COURRIER_ARRIVE');
             formData.append('motCle', data.numeroCorrespondance);
-            if (data.fichier) formData.append('fichier', data.fichier);
+            if (data.fichier) formData.append('file', data.fichier);
 
             let newDoc;
             if (editingCourier) {
                 newDoc = await documentService.updateDocument(editingCourier.id, formData);
             } else {
-                newDoc = await documentService.createDocument(formData);
+                newDoc = await documentService.createGenericDocument(formData);
             }
 
             const newCourier: CourierArrive = {
@@ -239,10 +333,11 @@ export default function CouriersArrivesPage() {
             setEditingCourier(null);
             await loadCouriers();
             alert('✅ Courrier enregistré avec succès !');
-        } catch (err) {
-            console.error('Erreur d\'enregistrement:', err);
+        } catch {
             setError('❌ Erreur lors de l\'enregistrement.');
             alert('❌ Erreur lors de l\'enregistrement.');
+        } finally {
+            setIsSaving(false);
         }
     };
 
@@ -253,12 +348,14 @@ export default function CouriersArrivesPage() {
             return;
         }
 
-        if (!isSecretariat) {
+        // 🔥 Seul le secrétariat ou admin peut supprimer
+        if (!isSecretariat && !isAdmin) {
             alert('❌ Vous n\'avez pas les droits pour supprimer un courrier.');
             return;
         }
 
-        if (courier.statut !== 'BROUILLON') {
+        // 🔥 Uniquement les BROUILLON peuvent être supprimés
+        if (courier.statut !== 'BROUILLON' && !isAdmin) {
             alert('❌ Seuls les courriers en brouillon peuvent être supprimés.');
             return;
         }
@@ -271,8 +368,7 @@ export default function CouriersArrivesPage() {
             await documentService.deleteDocument(id);
             await loadCouriers();
             alert('✅ Courrier supprimé avec succès !');
-        } catch (err) {
-            console.error('Erreur de suppression:', err);
+        } catch {
             setError('❌ Erreur lors de la suppression');
             alert('❌ Erreur lors de la suppression.');
         }
@@ -283,6 +379,8 @@ export default function CouriersArrivesPage() {
         setShowTraitementModal(true);
     };
 
+    // CouriersArrivesPage.tsx - handleSaveTraitement corrigé
+
     const handleSaveTraitement = async (data: TraitementData) => {
         try {
             if (!selectedCourier) return;
@@ -290,38 +388,22 @@ export default function CouriersArrivesPage() {
             const dataWithAction = data as TraitementData & { _action?: string };
             const action = dataWithAction._action || '';
 
-            console.log('========================================');
-            console.log('📤 SAVE TRAITEMENT');
-            console.log('  - ID:', selectedCourier.id);
-            console.log('  - Statut actuel:', selectedCourier.statut);
-            console.log('  - Action reçue:', action);
-            console.log('  - Signature:', data.signature ? 'PRÉSENTE' : 'ABSENTE');
-            console.log('  - Motif retour:', data.motifRetour || 'Aucun');
-            console.log('  - Motif rejet:', data.motifRejet || 'Aucun');
-            console.log('========================================');
-
             let nouveauStatut: CourierStatut = selectedCourier.statut;
 
-            if (action === 'VALIDATION_COORDONATEUR') {
-                nouveauStatut = 'VALIDE';
-            } else if (action === 'REJETER_DOCUMENT') {
-                nouveauStatut = 'REJETE';
-            } else if (action === 'RETOURNER_DOCUMENT') {
-                nouveauStatut = 'RETOURNE';
-            } else if (action === 'SOUMISSION_SECRETARIAT') {
-                nouveauStatut = 'SOUMIS';
-            } else if (action === 'TRANSFERER_DOCUMENT') {
-                nouveauStatut = 'TRANSFERE';
-            } else if (action === 'ARCHIVER_DOCUMENT') {
-                nouveauStatut = 'ARCHIVE';
-            } else if (selectedCourier.statut === 'BROUILLON' || selectedCourier.statut === 'RETOURNE') {
-                nouveauStatut = 'SOUMIS';
-            }
+            if (action === 'VALIDATION_COORDONATEUR') nouveauStatut = 'VALIDE';
+            else if (action === 'REJETER_DOCUMENT') nouveauStatut = 'REJETE';
+            else if (action === 'RETOURNER_DOCUMENT') nouveauStatut = 'RETOURNE';
+            else if (action === 'SOUMISSION_SECRETARIAT') nouveauStatut = 'SOUMIS';
+            else if (action === 'TRANSFERER_DOCUMENT') nouveauStatut = 'TRANSFERE';
+            else if (action === 'ARCHIVER_DOCUMENT') nouveauStatut = 'ARCHIVE';
+            else if (selectedCourier.statut === 'BROUILLON' || selectedCourier.statut === 'RETOURNE') nouveauStatut = 'SOUMIS';
 
-            console.log('📊 NOUVEAU STATUT DÉTERMINÉ:', nouveauStatut);
+            // 🔥 Si le statut ne change pas OU si l'action a déjà été traitée par le modal
+            // Ne pas refaire d'update pour ces actions car le modal l'a déjà fait
+            const actionsAlreadyHandled = ['SOUMISSION_SECRETARIAT', 'VALIDATION_COORDONATEUR', 'RETOURNER_DOCUMENT', 'REJETER_DOCUMENT', 'TRANSFERER_DOCUMENT', 'ARCHIVER_DOCUMENT'];
 
-            if (nouveauStatut === selectedCourier.statut) {
-                console.log('⚠️ Statut inchangé, pas de mise à jour nécessaire');
+            if (nouveauStatut === selectedCourier.statut || actionsAlreadyHandled.includes(action)) {
+                // Mettre à jour localement
                 const updatedCourier: CourierArriveWithTraitement = {
                     ...selectedCourier,
                     traitement: data,
@@ -339,9 +421,11 @@ export default function CouriersArrivesPage() {
                 setCouriers(prev => prev.map(c => c.id === updatedCourier.id ? updatedCourier : c));
                 setSelectedCourier(updatedCourier);
                 await loadCouriers();
+                setShowTraitementModal(false);
                 return;
             }
 
+            // 🔥 Pour les autres actions (si jamais il y en a)
             const formData = new FormData();
             formData.append('titre', selectedCourier.objet || 'Sans titre');
             formData.append('description', `${selectedCourier.expediteur} - ${selectedCourier.numeroCorrespondance}`);
@@ -350,9 +434,7 @@ export default function CouriersArrivesPage() {
             formData.append('motCle', selectedCourier.numeroCorrespondance || '');
             formData.append('etat', nouveauStatut);
 
-            const updatedDoc = await documentService.updateDocument(selectedCourier.id, formData);
-
-            console.log('✅ Document mis à jour - nouveau statut:', updatedDoc.etat);
+            await documentService.updateDocument(selectedCourier.id, formData);
 
             const updatedCourier: CourierArriveWithTraitement = {
                 ...selectedCourier,
@@ -371,14 +453,12 @@ export default function CouriersArrivesPage() {
 
             setCouriers(prev => prev.map(c => c.id === updatedCourier.id ? updatedCourier : c));
             setSelectedCourier(updatedCourier);
-
             await loadCouriers();
 
             let message = '';
             if (nouveauStatut === 'REJETE') message = '❌ Document rejeté définitivement !';
             else if (nouveauStatut === 'RETOURNE') message = '↩️ Document retourné pour correction !';
             else if (nouveauStatut === 'VALIDE') message = '✅ Document validé ! Statut: VALIDE';
-            else if (nouveauStatut === 'SOUMIS') message = '📤 Document soumis au coordinateur !';
             else if (nouveauStatut === 'TRANSFERE') message = '📤 Document transféré au service !';
             else if (nouveauStatut === 'ARCHIVE') message = '📦 Document archivé avec succès !';
             else message = '✅ Traitement effectué avec succès !';
@@ -386,24 +466,28 @@ export default function CouriersArrivesPage() {
             alert(message);
             setShowTraitementModal(false);
 
-        } catch (err) {
-            console.error('❌ Erreur:', err);
+        } catch (error) {
+            console.error('❌ Erreur:', error);
             alert('❌ Erreur lors de l\'enregistrement');
+            setShowTraitementModal(false);
         }
     };
 
+    // ============================================
+    // AFFICHAGE
+    // ============================================
     const getStatutBadge = (statut: string) => {
         const colors: Record<string, string> = {
-            'BROUILLON': 'bg-gray-100 text-gray-800 border-gray-200',
-            'RECU': 'bg-blue-100 text-blue-800 border-blue-200',
-            'SOUMIS': 'bg-purple-100 text-purple-800 border-purple-200',
-            'VALIDE': 'bg-green-100 text-green-800 border-green-200',
-            'EN_ATTENTE': 'bg-yellow-100 text-yellow-800 border-yellow-200',
-            'EN_TRAITEMENT': 'bg-orange-100 text-orange-800 border-orange-200',
-            'ARCHIVE': 'bg-gray-100 text-gray-800 border-gray-200',
-            'REJETE': 'bg-red-100 text-red-800 border-red-200',
-            'RETOURNE': 'bg-orange-100 text-orange-800 border-orange-200',
-            'TRANSFERE': 'bg-blue-100 text-blue-800 border-blue-200'
+            'BROUILLON': 'bg-gray-100 text-gray-700 ring-1 ring-gray-200',
+            'RECU': 'bg-blue-50 text-blue-700 ring-1 ring-blue-200',
+            'SOUMIS': 'bg-purple-50 text-purple-700 ring-1 ring-purple-200',
+            'VALIDE': 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
+            'EN_ATTENTE': 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',
+            'EN_TRAITEMENT': 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
+            'ARCHIVE': 'bg-gray-100 text-gray-700 ring-1 ring-gray-200',
+            'REJETE': 'bg-red-50 text-red-700 ring-1 ring-red-200',
+            'RETOURNE': 'bg-orange-50 text-orange-700 ring-1 ring-orange-200',
+            'TRANSFERE': 'bg-blue-50 text-blue-700 ring-1 ring-blue-200'
         };
         const labels: Record<string, string> = {
             'BROUILLON': 'Brouillon',
@@ -418,31 +502,31 @@ export default function CouriersArrivesPage() {
             'TRANSFERE': 'Transféré'
         };
         return (
-            <span className={`px-3 py-1 text-xs font-semibold rounded-full border ${colors[statut] || 'bg-gray-100'}`}>
+            <span className={`px-2.5 py-0.5 inline-flex text-xs font-semibold rounded-full ${colors[statut] || 'bg-gray-100 text-gray-700'}`}>
                 {labels[statut] || statut}
             </span>
         );
     };
 
-    const isDocumentPending = (statut: string): boolean => {
-        return statut === 'SOUMIS';
-    };
+    const isDocumentPending = (statut: string): boolean => statut === 'SOUMIS';
 
+    // 🔥 FONCTIONS D'AFFICHAGE - Les boutons Edit et Delete disparaissent après soumission
     const canEdit = (statut: string): boolean => {
+        if (isAdmin) return true;
+        // 🔥 Seul le secrétariat peut modifier les BROUILLON et RETOURNE
         return isSecretariat && (statut === 'BROUILLON' || statut === 'RETOURNE');
     };
 
     const canDelete = (statut: string): boolean => {
+        if (isAdmin) return true;
+        // 🔥 Seul le secrétariat peut supprimer les BROUILLON
         return isSecretariat && statut === 'BROUILLON';
     };
 
     const canTreat = (statut: string): boolean => {
-        if (isSecretariat) {
-            return statut === 'BROUILLON' || statut === 'RETOURNE';
-        }
-        if (isCoordinateur) {
-            return statut === 'SOUMIS';
-        }
+        if (isAdmin) return true;
+        if (isSecretariat) return statut === 'BROUILLON' || statut === 'RETOURNE';
+        if (isCoordinateur) return statut === 'SOUMIS';
         return false;
     };
 
@@ -461,13 +545,12 @@ export default function CouriersArrivesPage() {
         }
 
         let matchRole = true;
-        if (isSecretariat) {
-            // 🔥 Cacher les ARCHIVE et TRANSFERE
+        if (isAdmin) {
+            matchRole = true;
+        } else if (isSecretariat) {
             matchRole = c.statut !== 'ARCHIVE' && c.statut !== 'TRANSFERE';
-        }
-        if (isCoordinateur) {
-            // 🔥 Cacher les ARCHIVE, TRANSFERE et BROUILLON
-            matchRole = c.statut !== 'ARCHIVE' && c.statut !== 'TRANSFERE' && c.statut !== 'BROUILLON';
+        } else if (isCoordinateur) {
+            matchRole = c.statut !== 'BROUILLON' && c.statut !== 'ARCHIVE' && c.statut !== 'TRANSFERE';
         }
 
         return matchExpediteur && matchObjet && matchStatut && matchDate && matchRole;
@@ -489,45 +572,68 @@ export default function CouriersArrivesPage() {
         <div className="min-h-screen flex flex-col bg-gray-50">
             <Header user={user} />
 
-            <main className="flex-1 max-w-7xl mx-auto px-4 py-6 w-full">
-                <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h1 className="text-2xl font-bold text-gray-900">Registre - Courriers arrivés</h1>
-                        <p className="text-sm text-gray-500">Gestion des courriers reçus</p>
+            <main className="flex-1 max-w-7xl mx-auto px-4 py-5 w-full">
+
+                {/* En-tête de page */}
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center text-lg">
+                            📬
+                        </div>
+                        <div>
+                            <h1 className="text-lg font-bold text-gray-900 leading-tight">Registre — Courriers arrivés</h1>
+                            <p className="text-xs text-gray-500">{totalItems} courrier(s) trouvé(s)</p>
+                        </div>
                     </div>
-                    {!isCoordinateur && (
-                        <button onClick={() => { setEditingCourier(null); setShowModal(true); }}
-                                className="w-10 h-10 bg-blue-600 hover:bg-blue-700 text-white rounded-full flex items-center justify-center shadow-md hover:shadow-lg transition-all hover:scale-105"
-                                title="Nouveau courrier">
-                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    {(!isCoordinateur || isAdmin) && (
+                        <button
+                            onClick={() => { setEditingCourier(null); setShowModal(true); }}
+                            className="bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-2 rounded-lg flex items-center gap-1.5 text-sm font-medium shadow-sm transition-colors"
+                        >
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                             </svg>
+                            Nouveau courrier
                         </button>
                     )}
                 </div>
 
-                {error && <div className="mb-4 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl">{error}</div>}
+                {error && (
+                    <div className="mb-4 bg-red-50 border-l-4 border-red-500 text-red-700 px-4 py-2.5 rounded-r-lg text-sm flex items-center gap-2">
+                        <span>⚠️</span>
+                        {error}
+                    </div>
+                )}
 
-                <div className="bg-white rounded-xl shadow p-4 mb-6">
+                {/* Filtres */}
+                <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
                     <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-3">
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Expéditeur</label>
-                            <input type="text" placeholder="Rechercher..." value={searchExpediteur}
-                                   onChange={(e) => setSearchExpediteur(e.target.value)}
-                                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500" />
+                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Expéditeur</label>
+                            <input
+                                type="text"
+                                placeholder="Rechercher..."
+                                value={searchExpediteur}
+                                onChange={(e) => setSearchExpediteur(e.target.value)}
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white outline-none transition-colors"
+                            />
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Objet</label>
-                            <input type="text" placeholder="Rechercher..." value={searchObjet}
-                                   onChange={(e) => setSearchObjet(e.target.value)}
-                                   className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500" />
+                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Objet</label>
+                            <input
+                                type="text"
+                                placeholder="Rechercher..."
+                                value={searchObjet}
+                                onChange={(e) => setSearchObjet(e.target.value)}
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white outline-none transition-colors"
+                            />
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Statut</label>
+                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Statut</label>
                             <select
                                 value={searchStatut}
                                 onChange={(e) => setSearchStatut(e.target.value)}
-                                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white outline-none transition-colors cursor-pointer"
                             >
                                 <option value="">Tous</option>
                                 {statutOptions.map((statut) => (
@@ -547,9 +653,12 @@ export default function CouriersArrivesPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Mois</label>
-                            <select value={searchMois} onChange={(e) => setSearchMois(e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500">
+                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Mois</label>
+                            <select
+                                value={searchMois}
+                                onChange={(e) => setSearchMois(e.target.value)}
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white outline-none transition-colors cursor-pointer"
+                            >
                                 <option value="">Tous</option>
                                 {moisOptions.map((mois) => (
                                     <option key={mois} value={mois}>
@@ -562,9 +671,12 @@ export default function CouriersArrivesPage() {
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-gray-700 mb-1">Année</label>
-                            <select value={searchAnnee} onChange={(e) => setSearchAnnee(e.target.value)}
-                                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500">
+                            <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1">Année</label>
+                            <select
+                                value={searchAnnee}
+                                onChange={(e) => setSearchAnnee(e.target.value)}
+                                className="w-full px-3 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500 focus:bg-white outline-none transition-colors cursor-pointer"
+                            >
                                 <option value="">Toutes</option>
                                 {anneeOptions.map((annee) => <option key={annee} value={annee}>{annee}</option>)}
                             </select>
@@ -573,127 +685,182 @@ export default function CouriersArrivesPage() {
                 </div>
 
                 {loading ? (
-                    <div className="text-center py-8">
-                        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-                        <p className="text-gray-500">Chargement des courriers...</p>
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-10 text-center">
+                        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto mb-3"></div>
+                        <p className="text-gray-500 text-sm font-medium">Chargement des courriers...</p>
                     </div>
                 ) : filteredCouriers.length === 0 ? (
-                    <div className="text-center py-12 bg-white rounded-xl shadow">
-                        <svg className="w-16 h-16 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                        </svg>
-                        <p className="text-gray-500">
+                    <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-10 text-center">
+                        <div className="bg-gray-50 w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-3">
+                            <svg className="w-7 h-7 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                            </svg>
+                        </div>
+                        <p className="text-sm font-semibold text-gray-700">
                             {isSecretariat ? 'Aucun courrier à traiter.' :
                                 isCoordinateur ? 'Aucun courrier soumis pour validation.' :
                                     'Aucun courrier enregistré'}
                         </p>
-                        {!isCoordinateur && (
-                            <button onClick={() => setShowModal(true)} className="mt-4 text-blue-600 hover:text-blue-800">
+                        {(!isCoordinateur || isAdmin) && (
+                            <button onClick={() => setShowModal(true)} className="mt-2 text-blue-600 hover:text-blue-800 font-medium text-sm hover:underline">
                                 Enregistrer un nouveau courrier
                             </button>
                         )}
                     </div>
                 ) : (
                     <>
-                        <div className="bg-white rounded-xl shadow overflow-x-auto">
-                            <table className="min-w-full divide-y divide-gray-200">
-                                <thead className="bg-gradient-to-r from-blue-700 to-indigo-700">
-                                <tr>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">N° Correspondance</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Date arrivée</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Expéditeur</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Objet</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Service</th>
-                                    <th className="px-4 py-3 text-left text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Statut</th>
-                                    <th className="px-4 py-3 text-right text-xs font-medium text-white uppercase tracking-wider border-b-2 border-white/20 whitespace-nowrap">Actions</th>
-                                </tr>
-                                </thead>
-                                <tbody className="bg-white divide-y divide-gray-200">
-                                {paginatedCouriers.map((courier: CourierArrive) => (
-                                    <tr key={courier.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900 font-medium">{courier.numeroCorrespondance}</td>
-                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{new Date(courier.dateArrivee).toLocaleDateString('fr-FR')}</td>
-                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-800">{courier.expediteur}</td>
-                                        <td className="px-4 py-4 text-sm text-gray-700 max-w-xs truncate">{courier.objet}</td>
-                                        <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-600">{courier.serviceDestinataire}</td>
-                                        <td className="px-4 py-4 whitespace-nowrap">{getStatutBadge(courier.statut)}</td>
-                                        <td className="px-4 py-4 whitespace-nowrap text-right text-sm">
-                                            <div className="flex justify-end gap-2">
-                                                <button onClick={() => handleViewDetail(courier.id)} className="text-blue-600 hover:text-blue-800" title="Voir">
-                                                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                    </svg>
-                                                </button>
-
-                                                {canTreat(courier.statut) && (
-                                                    <button
-                                                        onClick={() => handleTraiter(courier)}
-                                                        className="text-purple-600 hover:text-purple-800 transition-colors relative"
-                                                        title="Traiter"
-                                                    >
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                                        </svg>
-                                                        {isDocumentPending(courier.statut) && (
-                                                            <span className="absolute -top-1 -right-1 flex h-3 w-3">
-                                                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
-                                                                <span className="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                )}
-
-                                                {canEdit(courier.statut) && (
-                                                    <button onClick={() => handleEdit(courier.id)} className="text-green-600 hover:text-green-800 transition-colors" title="Modifier">
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
-                                                        </svg>
-                                                    </button>
-                                                )}
-
-                                                {canDelete(courier.statut) && (
-                                                    <button onClick={() => handleDelete(courier.id)} className="text-red-600 hover:text-red-800 transition-colors" title="Supprimer">
-                                                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                                                        </svg>
-                                                    </button>
-                                                )}
-                                            </div>
-                                        </td>
+                        <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full border-collapse">
+                                    <thead>
+                                    <tr className="bg-blue-50 border-b border-gray-200">
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100 whitespace-nowrap">N° Correspondance</th>
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100 whitespace-nowrap">Date arrivée</th>
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100 whitespace-nowrap">Expéditeur</th>
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100">Objet</th>
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100 whitespace-nowrap">Service</th>
+                                        <th className="px-4 py-2.5 text-left text-[11px] font-semibold text-gray-600 uppercase tracking-wider border-r border-blue-100 whitespace-nowrap">Statut</th>
+                                        <th className="px-4 py-2.5 text-right text-[11px] font-semibold text-gray-600 uppercase tracking-wider whitespace-nowrap">Actions</th>
                                     </tr>
-                                ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                    {paginatedCouriers.map((courier: CourierArrive, idx) => (
+                                        <tr
+                                            key={courier.id}
+                                            className={`hover:bg-blue-50/40 transition-colors ${idx % 2 === 1 ? 'bg-gray-50/60' : 'bg-white'}`}
+                                        >
+                                            <td className="px-4 py-2.5 whitespace-nowrap text-sm font-medium text-gray-900 border-r border-gray-100">
+                                                {courier.numeroCorrespondance}
+                                            </td>
+                                            <td className="px-4 py-2.5 whitespace-nowrap text-sm text-gray-500 border-r border-gray-100">
+                                                {new Date(courier.dateArrivee).toLocaleDateString('fr-FR')}
+                                            </td>
+                                            <td className="px-4 py-2.5 whitespace-nowrap text-sm text-gray-700 border-r border-gray-100">
+                                                {courier.expediteur}
+                                            </td>
+                                            <td className="px-4 py-2.5 text-sm text-gray-700 border-r border-gray-100 max-w-xs truncate">
+                                                {courier.objet}
+                                            </td>
+                                            <td className="px-4 py-2.5 whitespace-nowrap text-sm text-gray-500 border-r border-gray-100">
+                                                {courier.serviceDestinataire}
+                                            </td>
+                                            <td className="px-4 py-2.5 whitespace-nowrap border-r border-gray-100">
+                                                {getStatutBadge(courier.statut)}
+                                            </td>
+                                            <td className="px-4 py-2.5 whitespace-nowrap text-right text-sm">
+                                                <div className="flex justify-end gap-1">
+                                                    {/* 🔥 Bouton Voir - toujours visible */}
+                                                    <button
+                                                        onClick={() => handleViewDetail(courier.id)}
+                                                        className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition-colors"
+                                                        title="Voir"
+                                                    >
+                                                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                                        </svg>
+                                                    </button>
+
+                                                    {/* 🔥 Bouton Traiter - visible pour SECR (BROUILLON/RETOURNE) et COORD (SOUMIS) */}
+                                                    {canTreat(courier.statut) && (
+                                                        <button
+                                                            onClick={() => handleTraiter(courier)}
+                                                            className="p-1.5 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-lg transition-colors relative"
+                                                            title="Traiter"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                                            </svg>
+                                                            {isDocumentPending(courier.statut) && (
+                                                                <span className="absolute -top-0.5 -right-0.5 flex h-2.5 w-2.5">
+                                                                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                                                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-500"></span>
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                    )}
+
+                                                    {/* 🔥 Bouton Modifier - visible UNIQUEMENT pour BROUILLON et RETOURNE */}
+                                                    {canEdit(courier.statut) && (
+                                                        <button
+                                                            onClick={() => handleEdit(courier.id)}
+                                                            className="p-1.5 text-green-600 hover:text-green-800 hover:bg-green-50 rounded-lg transition-colors"
+                                                            title="Modifier"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+
+                                                    {/* 🔥 Bouton Supprimer - visible UNIQUEMENT pour BROUILLON */}
+                                                    {canDelete(courier.statut) && (
+                                                        <button
+                                                            onClick={() => handleDelete(courier.id)}
+                                                            className="p-1.5 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition-colors"
+                                                            title="Supprimer"
+                                                        >
+                                                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                                            </svg>
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
-                        <Pagination currentPage={currentPage} totalItems={totalItems} itemsPerPage={itemsPerPage}
-                                    onPageChange={setCurrentPage} onItemsPerPageChange={setItemsPerPage} />
+                        <div className="mt-3">
+                            <Pagination
+                                currentPage={currentPage}
+                                totalItems={totalItems}
+                                itemsPerPage={itemsPerPage}
+                                onPageChange={setCurrentPage}
+                                onItemsPerPageChange={setItemsPerPage}
+                            />
+                        </div>
                     </>
                 )}
             </main>
 
             <Footer />
 
-            <CourierModal isOpen={showModal} onClose={() => { setShowModal(false); setEditingCourier(null); }}
-                          onSave={handleSave} editingCourier={editingCourier} />
-
-            <TraitementModal isOpen={showTraitementModal} onClose={() => { setShowTraitementModal(false); setSelectedCourier(null); }}
-                             courier={selectedCourier} onSave={handleSaveTraitement} />
-            <DocumentDetailModalWrapper
-                isOpen={showDetailModal}
-                onClose={() => {
-                    setShowDetailModal(false);
-                    setSelectedDocument(null);
-                }}
-                document={selectedDocument}
-                isSecretariat={isSecretariat}
-                onUpdate={() => {
-                    loadCouriers();
-                }}
+            <CourierModal
+                isOpen={showModal}
+                onClose={() => { setShowModal(false); setEditingCourier(null); }}
+                onSave={handleSave}
+                editingCourier={editingCourier}
             />
 
-            <DocumentEditModal isOpen={showEditModal} onClose={() => { setShowEditModal(false); setSelectedDocument(null); }}
-                               document={selectedDocument} onSave={() => { loadCouriers(); setShowEditModal(false); setSelectedDocument(null); alert('✅ Document modifié avec succès !'); }} />
+            <TraitementModal
+                isOpen={showTraitementModal}
+                onClose={() => { setShowTraitementModal(false); setSelectedCourier(null); }}
+                courier={selectedCourier}
+                onSave={handleSaveTraitement}
+            />
+
+            <DocumentDetailModalWrapper
+                isOpen={showDetailModal}
+                onClose={() => { setShowDetailModal(false); setSelectedDocument(null); }}
+                document={selectedDocument}
+                isSecretariat={isSecretariat}
+                onUpdate={() => loadCouriers()}
+            />
+
+            <DocumentEditModal
+                isOpen={showEditModal}
+                onClose={() => { setShowEditModal(false); setSelectedDocument(null); }}
+                document={selectedDocument}
+                onSave={() => {
+                    loadCouriers();
+                    setShowEditModal(false);
+                    setSelectedDocument(null);
+                    alert('✅ Document modifié avec succès !');
+                }}
+            />
         </div>
     );
 }
